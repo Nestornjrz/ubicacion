@@ -2,7 +2,7 @@ import * as db from './db.js';
 import {
   FIXED_TAGS, CUSTOM_COLORS, newId, normName, cleanText, cleanTerritory, compareTerritories,
   sortTags, placeTags, primaryTag, mapsUrl, fmtDateTime, fileDate, plural,
-  buildShareText, buildExport, parseImport, mergeImport,
+  buildShareText, buildExport, parseImport, mergeImport, buildCsv, csvSettings,
 } from './data.js';
 import { tileLayer, pinIcon, placeMarker, locateControl } from './map.js';
 
@@ -707,9 +707,9 @@ async function copyText(text) {
   }
 }
 
-async function shareFile(filename, content, title) {
-  // Se usa .txt porque es el tipo de archivo que Android y iPhone dejan compartir con WhatsApp.
-  const file = new File([content], filename, { type: 'text/plain' });
+async function shareFile(filename, content, title, type = 'text/plain') {
+  // Para importar se usa .txt porque es el tipo que Android y iPhone dejan compartir con WhatsApp.
+  const file = new File([content], filename, { type });
   if (navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file], title });
@@ -726,7 +726,17 @@ async function shareFile(filename, content, title) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
-  toast('Archivo descargado. Envíalo desde WhatsApp como documento.');
+  toast('Archivo descargado. Lo encuentras en la carpeta Descargas.');
+}
+
+function exportCsv() {
+  if (!state.places.length) {
+    toast('No hay ubicaciones guardadas.');
+    return;
+  }
+  const { decimal, sep } = csvSettings(navigator.language);
+  const csv = buildCsv({ places: state.places, tags: state.tags, tagsById: state.tagsById, decimal, sep });
+  shareFile(`ubicaciones-${fileDate()}.csv`, csv, 'Ubicaciones (CSV)', 'text/csv');
 }
 
 function shareTerritoryFile() {
@@ -981,6 +991,7 @@ function bindEvents() {
   $('#shareFileBtn').addEventListener('click', shareTerritoryFile);
   $('#shareOtherBtn').addEventListener('click', shareOther);
   $('#backupBtn').addEventListener('click', backup);
+  $('#csvBtn').addEventListener('click', exportCsv);
   $('#importInput').addEventListener('change', (e) => {
     importFile(e.target.files[0]);
     e.target.value = '';

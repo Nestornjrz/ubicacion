@@ -131,6 +131,66 @@ export function buildShareText({ territory, places, tagsById, sharedBy, now = ne
   return lines.join('\n');
 }
 
+// Separadores para el CSV según el idioma del celular: donde el decimal es coma
+// (es-ES, es-AR, es-PY…) Excel y Power BI esperan ";" entre columnas.
+export function csvSettings(locale) {
+  let decimal = '.';
+  try {
+    decimal = new Intl.NumberFormat(locale).formatToParts(1.5).find((p) => p.type === 'decimal')?.value || '.';
+  } catch { /* idioma desconocido */ }
+  return { decimal, sep: decimal === ',' ? ';' : ',' };
+}
+
+function localDateTime(value) {
+  const d = new Date(value);
+  return `${fileDate(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+// CSV para Excel / Power BI: una fila por lugar y una columna Sí/No por etiqueta.
+export function buildCsv({ places, tags, tagsById, decimal = '.', sep = ',' }) {
+  const tagCols = sortTags(tags);
+  const yes = (b) => (b ? 'Sí' : 'No');
+  const num = (n, digits) => (n == null || !Number.isFinite(Number(n)) ? '' : Number(n).toFixed(digits).replace('.', decimal));
+  // Evita que Excel interprete como fórmula un texto que empieza con = + - @
+  const text = (s) => {
+    const v = String(s ?? '');
+    return /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+  };
+  const cell = (v) => {
+    const s = String(v);
+    return s.includes(sep) || /["\r\n]/.test(s) || s !== s.trim() ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+
+  const header = [
+    'Territorio', 'Etiquetas', ...tagCols.map((t) => t.name),
+    'Dirección', 'Observaciones', 'Latitud', 'Longitud', 'Precisión (m)', 'Ajustada a mano',
+    'Registrado por', 'Fecha', 'Modificado', 'Google Maps', 'ID',
+  ];
+  const sorted = [...places].sort((a, b) =>
+    compareTerritories(a.territory, b.territory) || String(a.createdAt).localeCompare(String(b.createdAt)));
+  const rows = sorted.map((p) => {
+    const ids = new Set((p.tags || []).filter((id) => tagsById.has(id)));
+    return [
+      text(p.territory),
+      text(placeTags(p, tagsById).map((t) => t.name).join(', ')),
+      ...tagCols.map((t) => yes(ids.has(t.id))),
+      text(p.address),
+      text(p.notes),
+      num(p.lat, 6),
+      num(p.lng, 6),
+      p.manual ? '' : num(p.accuracy, 0),
+      yes(p.manual),
+      text(p.createdBy),
+      localDateTime(p.createdAt),
+      localDateTime(p.updatedAt || p.createdAt),
+      mapsUrl(p.lat, p.lng),
+      p.id,
+    ];
+  });
+  return '﻿' + [header.map((h) => cell(text(h))), ...rows.map((r) => r.map(cell))]
+    .map((r) => r.join(sep)).join('\r\n') + '\r\n';
+}
+
 // Archivo para importar en otro celular. Las etiquetas viajan por nombre.
 export function buildExport({ places, tagsById, exportedBy, territory = null, allTags = null, now = new Date() }) {
   const tagList = allTags

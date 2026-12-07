@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   FIXED_TAGS, buildShareText, buildExport, parseImport, mergeImport,
-  compareTerritories, primaryTag, mapsUrl,
+  compareTerritories, primaryTag, mapsUrl, buildCsv, csvSettings,
 } from '../js/data.js';
 
 const custom = { id: 'c1', name: 'Revisita', color: '#1565c0', fixed: false };
@@ -96,4 +96,64 @@ test('el color del punto prioriza "No visitar"', () => {
   assert.equal(primaryTag(p, tagsById).id, 'no-visitar');
   assert.equal(primaryTag({ tags: ['c1'] }, tagsById).id, 'c1');
   assert.equal(primaryTag({ tags: [] }, tagsById), null);
+});
+
+// Separa un CSV simple respetando comillas (solo para las pruebas).
+function parseCsv(text, sep) {
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"') quoted = true;
+    else if (c === sep) { row.push(cell); cell = ''; }
+    else if (c === '\r') { /* fin de línea \r\n */ }
+    else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += c;
+  }
+  return rows;
+}
+
+test('separadores del CSV según el idioma', () => {
+  assert.deepEqual(csvSettings('es-ES'), { decimal: ',', sep: ';' });
+  assert.deepEqual(csvSettings('es-PY'), { decimal: ',', sep: ';' });
+  assert.deepEqual(csvSettings('en-US'), { decimal: '.', sep: ',' });
+  assert.deepEqual(csvSettings('es-MX'), { decimal: '.', sep: ',' });
+});
+
+test('el CSV tiene una fila por lugar y una columna Sí/No por etiqueta', () => {
+  const tricky = {
+    id: 'p3', territory: '3', lat: -25.1, lng: -57.2, accuracy: 4.4, manual: false,
+    address: 'Calle "A"; casa 2', notes: '=SUMA(1)\nsegunda línea', tags: ['no-visitar'],
+    createdBy: 'Luis', createdAt: '2026-12-05T12:00:00.000Z', updatedAt: '2026-12-05T12:00:00.000Z',
+  };
+  const csv = buildCsv({ places: [...places, tricky], tags, tagsById, decimal: ',', sep: ';' });
+  assert.ok(csv.startsWith('\uFEFF'), 'lleva BOM para que Excel lea los acentos');
+  const rows = parseCsv(csv.slice(1), ';');
+  const [header, ...data] = rows;
+  assert.deepEqual(header.slice(0, 6), ['Territorio', 'Etiquetas', 'No en casa', 'No visitar', 'Quiere estudio', 'Revisita']);
+  assert.equal(data.length, 3);
+  assert.ok(data.every((r) => r.length === header.length), 'todas las filas tienen las mismas columnas');
+
+  const col = (r, name) => r[header.indexOf(name)];
+  // Orden: territorio 3 primero, luego el 12 por fecha
+  assert.deepEqual(data.map((r) => col(r, 'ID')), ['p3', 'p1', 'p2']);
+  const p2 = data[2];
+  assert.equal(col(p2, 'Etiquetas'), 'Quiere estudio, Revisita');
+  assert.equal(col(p2, 'Quiere estudio'), 'Sí');
+  assert.equal(col(p2, 'Revisita'), 'Sí');
+  assert.equal(col(p2, 'No en casa'), 'No');
+  assert.equal(col(p2, 'Latitud'), '-25,300000');
+  assert.equal(col(p2, 'Precisión (m)'), '8');
+  assert.equal(col(p2, 'Google Maps'), mapsUrl(-25.3, -57.6));
+
+  const p3 = data[0];
+  assert.equal(col(p3, 'Dirección'), 'Calle "A"; casa 2', 'comillas y ; quedan dentro de la celda');
+  assert.equal(col(p3, 'Observaciones'), "'=SUMA(1)\nsegunda línea", 'no se interpreta como fórmula');
+  assert.equal(col(p3, 'Ajustada a mano'), 'No');
 });

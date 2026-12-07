@@ -25,6 +25,14 @@ App web instalable (PWA) para guardar en el celular la ubicación de cada casa m
 - **Android (app instalada):** en WhatsApp mantén presionado el archivo, toca **Compartir** y elige **Territorio**. La app se abre e importa las ubicaciones.
 - **iPhone:** en WhatsApp abre el archivo, toca Compartir → **Guardar en Archivos**. Luego, en la app: Ajustes → **Importar archivo**.
 
+## Analizar en Excel o Power BI
+
+En la app: **Ajustes → Exportar CSV**. Se genera `ubicaciones-AAAA-MM-DD.csv` con todos los territorios: una fila por lugar y una columna **Sí/No** por cada etiqueta. También trae dirección, observaciones, latitud, longitud, precisión, quién lo registró, fecha, enlace de Google Maps e ID.
+
+- Si el celular está en español con coma decimal, el archivo usa `;` entre columnas y coma decimal, que es lo que espera Excel en español.
+- **Power BI:** Obtener datos → **Texto/CSV**. Marca `Latitud` y `Longitud` con la categoría de datos Latitud/Longitud para usar el mapa.
+- Si combinas archivos de varias personas, quita los duplicados por la columna `ID`.
+
 ## Publicar una versión nueva
 
 Cada vez que cambies archivos de la app, sube el número de `VERSION` en [sw.js](sw.js), por ejemplo de `v1` a `v2`. Así los celulares descargan la versión nueva. La app avisa con un botón **Actualizar**.
