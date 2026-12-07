@@ -1,0 +1,92 @@
+// Service worker: guarda la app para que funcione sin internet
+// y guarda las partes del mapa que ya se vieron.
+// Cambia VERSION cada vez que publiques cambios en la app.
+
+const VERSION = 'v1';
+const SHELL_CACHE = `shell-${VERSION}`;
+const TILE_CACHE = 'tiles-v1';
+const MAX_TILES = 3000;
+
+const SHELL = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './css/app.css',
+  './js/app.js',
+  './js/data.js',
+  './js/db.js',
+  './js/map.js',
+  './vendor/leaflet/leaflet.js',
+  './vendor/leaflet/leaflet.css',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/maskable-512.png',
+  './icons/apple-touch-icon.png',
+  './icons/favicon-32.png',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(SHELL_CACHE).then((cache) => cache.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))),
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys
+      .filter((k) => k.startsWith('shell-') && k !== SHELL_CACHE)
+      .map((k) => caches.delete(k)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+
+  if (url.hostname === 'tile.openstreetmap.org') {
+    event.respondWith(tile(req));
+    return;
+  }
+  if (url.origin !== self.location.origin) return;
+
+  if (req.mode === 'navigate') {
+    event.respondWith(
+      caches.match('./index.html', { cacheName: SHELL_CACHE }).then((r) => r || fetch(req)),
+    );
+    return;
+  }
+  event.respondWith(
+    caches.match(req, { ignoreSearch: true, cacheName: SHELL_CACHE }).then((r) => r || fetch(req)),
+  );
+});
+
+let tilePuts = 0;
+
+async function tile(req) {
+  const cache = await caches.open(TILE_CACHE);
+  const cached = await cache.match(req);
+  if (cached) return cached;
+  try {
+    const res = await fetch(req);
+    if (res.ok && res.type !== 'opaque') {
+      await cache.put(req, res.clone());
+      if (++tilePuts % 100 === 0) trimTiles(cache);
+    }
+    return res;
+  } catch {
+    return new Response('', { status: 504, statusText: 'Sin conexión' });
+  }
+}
+
+async function trimTiles(cache) {
+  const keys = await cache.keys();
+  const extra = keys.length - MAX_TILES;
+  for (let i = 0; i < extra; i++) await cache.delete(keys[i]);
+}

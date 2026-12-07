@@ -1,0 +1,974 @@
+import * as db from './db.js';
+import {
+  FIXED_TAGS, CUSTOM_COLORS, newId, normName, cleanText, cleanTerritory, compareTerritories,
+  sortTags, placeTags, primaryTag, mapsUrl, fmtDateTime, fileDate, plural,
+  buildShareText, buildExport, parseImport, mergeImport,
+} from './data.js';
+import { tileLayer, pinIcon, placeMarker, locateControl } from './map.js';
+
+const L = window.L;
+const $ = (sel) => document.querySelector(sel);
+const NO_TAG_COLOR = '#78909c';
+const FILTER_NONE = '__none__';
+
+const state = {
+  places: [],
+  tags: [],
+  tagsById: new Map(),
+  name: localStorage.getItem('publisherName') || '',
+  territory: localStorage.getItem('territory') || '',
+  extraTerritories: readJson('extraTerritories', []),
+  filter: 'all',
+  view: 'list',
+};
+
+function readJson(key, fallback) {
+  try {
+    const v = JSON.parse(localStorage.getItem(key));
+    return v ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[c]);
+}
+
+let toastTimer;
+function toast(msg, ms = 2800) {
+  const el = $('#toast');
+  // Un diálogo modal tapa todo lo demás: el aviso debe ir dentro de él para verse.
+  const openDialogs = document.querySelectorAll('dialog[open]');
+  const host = openDialogs[openDialogs.length - 1] || document.body;
+  if (el.parentElement !== host) host.append(el);
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, ms);
+}
+
+/* ---------- Datos ---------- */
+
+async function loadData() {
+  const storedTags = await db.getAll('tags');
+  const byId = new Map(storedTags.map((t) => [t.id, t]));
+  // Las etiquetas fijas siempre existen con su nombre y color originales.
+  const fixedToPut = FIXED_TAGS.filter((f) => {
+    const s = byId.get(f.id);
+    return !s || s.name !== f.name || s.color !== f.color || !s.fixed;
+  });
+  await db.putMany('tags', fixedToPut);
+  for (const f of fixedToPut) byId.set(f.id, f);
+  setTags([...byId.values()]);
+  state.places = await db.getAll('places');
+}
+
+function setTags(tags) {
+  state.tags = sortTags(tags);
+  state.tagsById = new Map(state.tags.map((t) => [t.id, t]));
+}
+
+function territoryPlaces() {
+  return state.places.filter((p) => p.territory === state.territory);
+}
+
+function visiblePlaces() {
+  const list = territoryPlaces();
+  if (state.filter === 'all') return list;
+  if (state.filter === FILTER_NONE) return list.filter((p) => !placeTags(p, state.tagsById).length);
+  return list.filter((p) => (p.tags || []).includes(state.filter));
+}
+
+function allTerritories() {
+  const counts = new Map();
+  for (const t of state.extraTerritories) counts.set(t, 0);
+  if (state.territory) counts.set(state.territory, 0);
+  for (const p of state.places) counts.set(p.territory, (counts.get(p.territory) || 0) + 1);
+  return [...counts.entries()].sort((a, b) => compareTerritories(a[0], b[0]));
+}
+
+function setTerritory(t) {
+  state.territory = t;
+  state.filter = 'all';
+  localStorage.setItem('territory', t);
+  if (!state.extraTerritories.includes(t)) {
+    state.extraTerritories.push(t);
+    localStorage.setItem('extraTerritories', JSON.stringify(state.extraTerritories));
+  }
+  mapNeedsFit = true;
+  render();
+}
+
+function setName(name) {
+  state.name = name;
+  localStorage.setItem('publisherName', name);
+}
+
+let persistAsked = false;
+async function askPersist() {
+  if (persistAsked || !navigator.storage?.persist) return;
+  persistAsked = true;
+  try {
+    await navigator.storage.persist();
+  } catch { /* sin soporte */ }
+  renderStorageInfo();
+}
+
+/* ---------- Render ---------- */
+
+function render() {
+  $('#territoryLabel').textContent = state.territory || '—';
+  renderFilters();
+  renderList();
+  if (mainMap) renderMapMarkers();
+  renderSettings();
+}
+
+function tagChip(tag, extra = '') {
+  return `<span class="tag" style="--tag:${esc(tag.color)}" ${extra}>${esc(tag.name)}</span>`;
+}
+
+function renderFilters() {
+  const bar = $('#filterBar');
+  const list = territoryPlaces();
+  const counts = new Map();
+  let none = 0;
+  for (const p of list) {
+    const tags = placeTags(p, state.tagsById);
+    if (!tags.length) none++;
+    for (const t of tags) counts.set(t.id, (counts.get(t.id) || 0) + 1);
+  }
+  if (state.filter !== 'all' && state.filter !== FILTER_NONE && !state.tagsById.has(state.filter)) {
+    state.filter = 'all';
+  }
+  const chip = (id, label, n, color) => `
+    <button type="button" class="chip ${state.filter === id ? 'active' : ''}" data-filter="${esc(id)}"
+      ${color ? `style="--tag:${esc(color)}"` : ''} aria-pressed="${state.filter === id}">
+      ${color ? '<i class="dot"></i>' : ''}${esc(label)} <b>${n}</b>
+    </button>`;
+  let html = chip('all', 'Todas', list.length);
+  for (const t of state.tags) {
+    if (counts.has(t.id) || t.fixed || state.filter === t.id) html += chip(t.id, t.name, counts.get(t.id) || 0, t.color);
+  }
+  if (none) html += chip(FILTER_NONE, 'Sin etiqueta', none, NO_TAG_COLOR);
+  bar.innerHTML = html;
+}
+
+function renderList() {
+  const places = visiblePlaces().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  const total = territoryPlaces().length;
+  $('#emptyState').hidden = places.length > 0;
+  $('#listSummary').textContent = total
+    ? (places.length === total ? plural(total, 'lugar', 'lugares') : `${places.length} de ${total} lugares`)
+    : '';
+  $('#placeList').innerHTML = places.map((p) => {
+    const tags = placeTags(p, state.tagsById);
+    const color = (primaryTag(p, state.tagsById) || { color: NO_TAG_COLOR }).color;
+    return `
+      <li class="place" style="--tag:${esc(color)}">
+        <button type="button" class="place-main" data-edit="${esc(p.id)}">
+          <div class="tags">${tags.length ? tags.map((t) => tagChip(t)).join('') : '<span class="tag tag-none">Sin etiqueta</span>'}</div>
+          <div class="place-address">${p.address ? esc(p.address) : '<span class="muted">Sin dirección</span>'}</div>
+          ${p.notes ? `<div class="place-notes">${esc(p.notes)}</div>` : ''}
+          <div class="place-meta">${esc(p.createdBy || 'Sin nombre')} · ${fmtDateTime(p.createdAt)}${accuracyText(p)}</div>
+        </button>
+        <button type="button" class="place-map-btn" data-show="${esc(p.id)}" aria-label="Ver en el mapa">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zm0 0v14m6-12v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+          Mapa
+        </button>
+      </li>`;
+  }).join('');
+}
+
+function accuracyText(p) {
+  if (p.manual) return ' · ajustada a mano';
+  if (p.accuracy == null) return '';
+  return ` · ±${Math.round(p.accuracy)} m`;
+}
+
+function renderSettings() {
+  const nameInput = $('#nameInput');
+  if (document.activeElement !== nameInput) nameInput.value = state.name;
+  $('#tagList').innerHTML = state.tags.map((t) => `
+    <li>
+      ${tagChip(t)}
+      ${t.fixed
+        ? '<span class="muted small">Fija</span>'
+        : `<button type="button" class="btn btn-small btn-danger-text" data-delete-tag="${esc(t.id)}">Eliminar</button>`}
+    </li>`).join('');
+  const n = territoryPlaces().length;
+  const delBtn = $('#deleteTerritoryBtn');
+  delBtn.textContent = state.territory ? `Borrar territorio ${state.territory} (${plural(n, 'lugar', 'lugares')})` : 'Borrar territorio';
+  delBtn.disabled = !state.territory;
+}
+
+async function renderStorageInfo() {
+  let txt = `${plural(state.places.length, 'ubicación guardada', 'ubicaciones guardadas')} en este celular.`;
+  try {
+    if (navigator.storage?.persisted && await navigator.storage.persisted()) {
+      txt += ' Almacenamiento protegido.';
+    }
+  } catch { /* sin soporte */ }
+  $('#storageInfo').textContent = txt;
+}
+
+/* ---------- Vistas ---------- */
+
+function switchView(view) {
+  state.view = view;
+  for (const tab of document.querySelectorAll('.tab')) {
+    tab.setAttribute('aria-selected', String(tab.dataset.view === view));
+  }
+  for (const v of ['list', 'map', 'settings']) $(`#view-${v}`).hidden = v !== view;
+  $('#filterBar').hidden = view === 'settings';
+  $('#addBtn').hidden = view === 'settings';
+  document.body.dataset.view = view;
+  if (view === 'map') showMap();
+  if (view === 'settings') renderStorageInfo();
+}
+
+/* ---------- Mapa principal ---------- */
+
+let mainMap = null;
+let markersLayer = null;
+let markerById = new Map();
+let mapNeedsFit = true;
+let meLayer = null;
+
+function showMap() {
+  if (!mainMap) {
+    mainMap = L.map('map', { zoomControl: true }).setView([0, 0], 2);
+    tileLayer().addTo(mainMap);
+    markersLayer = L.featureGroup().addTo(mainMap);
+    locateControl(locateMe).addTo(mainMap);
+    mainMap.on('popupopen', (e) => {
+      const node = e.popup.getElement();
+      node?.querySelector('[data-edit]')?.addEventListener('click', (ev) => {
+        const place = state.places.find((p) => p.id === ev.currentTarget.dataset.edit);
+        if (place) openPlaceDialog(place);
+      });
+    });
+  }
+  requestAnimationFrame(() => {
+    mainMap.invalidateSize();
+    renderMapMarkers();
+  });
+}
+
+function renderMapMarkers() {
+  markersLayer.clearLayers();
+  markerById = new Map();
+  const places = visiblePlaces();
+  for (const p of places) {
+    const color = (primaryTag(p, state.tagsById) || { color: NO_TAG_COLOR }).color;
+    const m = placeMarker(p.lat, p.lng, color).bindPopup(popupHtml(p), { maxWidth: 260 });
+    m.addTo(markersLayer);
+    markerById.set(p.id, m);
+  }
+  if (mapNeedsFit && state.view === 'map') {
+    if (places.length) {
+      mainMap.fitBounds(markersLayer.getBounds(), { padding: [40, 40], maxZoom: 18 });
+      mapNeedsFit = false;
+    } else {
+      locateMe(true);
+    }
+  }
+}
+
+function popupHtml(p) {
+  const tags = placeTags(p, state.tagsById);
+  return `
+    <div class="popup">
+      <div class="tags">${tags.length ? tags.map((t) => tagChip(t)).join('') : '<span class="tag tag-none">Sin etiqueta</span>'}</div>
+      ${p.address ? `<p><strong>${esc(p.address)}</strong></p>` : ''}
+      ${p.notes ? `<p>${esc(p.notes)}</p>` : ''}
+      <p class="muted small">${esc(p.createdBy || 'Sin nombre')} · ${fmtDateTime(p.createdAt)}</p>
+      <div class="popup-actions">
+        <button type="button" class="btn btn-small" data-edit="${esc(p.id)}">Editar</button>
+        <a class="btn btn-small btn-outline" href="${mapsUrl(p.lat, p.lng)}" target="_blank" rel="noopener">Cómo llegar</a>
+      </div>
+    </div>`;
+}
+
+function focusPlace(id) {
+  switchView('map');
+  const p = state.places.find((x) => x.id === id);
+  if (!p) return;
+  mapNeedsFit = false;
+  requestAnimationFrame(() => {
+    mainMap.setView([p.lat, p.lng], 18);
+    markerById.get(id)?.openPopup();
+  });
+}
+
+function locateMe(silent = false) {
+  if (!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition((pos) => {
+    const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+    if (meLayer) meLayer.remove();
+    meLayer = L.layerGroup([
+      L.circle([lat, lng], { radius: accuracy, color: '#1a73e8', weight: 1, fillOpacity: 0.12 }),
+      L.circleMarker([lat, lng], { radius: 7, color: '#fff', weight: 2, fillColor: '#1a73e8', fillOpacity: 1 }),
+    ]).addTo(mainMap);
+    mainMap.setView([lat, lng], Math.max(mainMap.getZoom(), 17));
+    mapNeedsFit = false;
+  }, (err) => {
+    if (!silent) toast(gpsErrorText(err));
+  }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
+}
+
+/* ---------- Formulario de ubicación ---------- */
+
+const form = {
+  editing: null,
+  lat: null,
+  lng: null,
+  accuracy: null,
+  fixTime: 0,
+  manual: false,
+  watchId: null,
+  tags: new Set(),
+};
+let formMap = null;
+let formMarker = null;
+
+function gpsErrorText(err) {
+  if (err?.code === 1) return 'Permiso de ubicación denegado. Actívalo en los ajustes del navegador para esta página.';
+  if (err?.code === 3) return 'El GPS tarda en responder. Sal a un lugar abierto y espera unos segundos.';
+  return 'No se pudo obtener la ubicación. Revisa que el GPS esté encendido.';
+}
+
+function ensureFormMap() {
+  if (formMap) return;
+  formMap = L.map('formMap', { zoomControl: false, attributionControl: true }).setView([0, 0], 2);
+  tileLayer().addTo(formMap);
+  formMarker = L.marker([0, 0], { draggable: true, icon: pinIcon(), keyboard: false });
+  formMarker.on('dragend', () => {
+    const ll = formMarker.getLatLng();
+    setManualPosition(ll.lat, ll.lng);
+  });
+  formMap.on('click', (e) => setManualPosition(e.latlng.lat, e.latlng.lng));
+}
+
+function setManualPosition(lat, lng) {
+  stopGps();
+  form.lat = lat;
+  form.lng = lng;
+  form.manual = true;
+  updateFormMarker(false);
+  renderGpsStatus();
+}
+
+function updateFormMarker(recenter) {
+  if (form.lat == null) {
+    formMarker.remove();
+    return;
+  }
+  formMarker.setLatLng([form.lat, form.lng]);
+  if (!formMap.hasLayer(formMarker)) formMarker.addTo(formMap);
+  if (recenter) formMap.setView([form.lat, form.lng], Math.max(formMap.getZoom(), 18));
+}
+
+function renderGpsStatus(errorText) {
+  const el = $('#gpsStatus');
+  el.className = 'gps-status';
+  const waitingFix = form.watchId != null && form.fixTime === 0;
+  if (form.manual) {
+    el.classList.add('good');
+    el.textContent = 'Ubicación ajustada a mano.';
+  } else if (!waitingFix && form.lat != null && form.accuracy == null) {
+    el.classList.add('good');
+    el.textContent = 'Ubicación guardada.';
+  } else if (!waitingFix && form.lat != null) {
+    const acc = Math.round(form.accuracy);
+    const level = acc <= 15 ? 'good' : acc <= 40 ? 'fair' : 'poor';
+    const word = { good: 'buena', fair: 'regular', poor: 'baja, espera un momento' }[level];
+    el.classList.add(level);
+    el.textContent = `${form.watchId != null ? 'GPS activo · ' : ''}Precisión ±${acc} m (${word})`;
+  } else if (errorText) {
+    el.classList.add('poor');
+    el.textContent = errorText;
+  } else {
+    el.classList.add('searching');
+    el.textContent = 'Buscando señal GPS…';
+  }
+}
+
+function startGps() {
+  stopGps();
+  form.manual = false;
+  if (!navigator.geolocation) {
+    renderGpsStatus('Este navegador no permite usar el GPS.');
+    return;
+  }
+  renderGpsStatus();
+  form.watchId = navigator.geolocation.watchPosition((pos) => {
+    const { latitude, longitude, accuracy } = pos.coords;
+    const first = form.lat == null;
+    const stale = Date.now() - form.fixTime > 15000;
+    // Nos quedamos con la lectura más precisa, salvo que la anterior ya sea vieja.
+    if (first || stale || accuracy <= form.accuracy) {
+      form.lat = latitude;
+      form.lng = longitude;
+      form.accuracy = accuracy;
+      form.fixTime = Date.now();
+      updateFormMarker(true);
+    }
+    renderGpsStatus();
+  }, (err) => {
+    if (err.code === 1) {
+      stopGps();
+      toast(gpsErrorText(err), 6000);
+    }
+    if (form.fixTime === 0) renderGpsStatus(gpsErrorText(err));
+  }, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
+}
+
+function stopGps() {
+  if (form.watchId != null) {
+    navigator.geolocation.clearWatch(form.watchId);
+    form.watchId = null;
+  }
+}
+
+function renderFormTags() {
+  $('#formTags').innerHTML = state.tags.map((t) => `
+    <button type="button" class="chip ${form.tags.has(t.id) ? 'active' : ''}" style="--tag:${esc(t.color)}"
+      data-tag="${esc(t.id)}" aria-pressed="${form.tags.has(t.id)}"><i class="dot"></i>${esc(t.name)}</button>`).join('');
+}
+
+function openPlaceDialog(place = null) {
+  if (!state.territory) {
+    openTerritoryDialog();
+    return;
+  }
+  ensureFormMap();
+  form.editing = place;
+  form.tags = new Set(place ? (place.tags || []).filter((id) => state.tagsById.has(id)) : []);
+  form.lat = place ? place.lat : null;
+  form.lng = place ? place.lng : null;
+  form.accuracy = place ? place.accuracy : null;
+  form.fixTime = 0;
+  form.manual = place ? !!place.manual : false;
+
+  $('#placeTitle').textContent = place ? `Editar · Territorio ${place.territory}` : `Nueva · Territorio ${state.territory}`;
+  $('#addressInput').value = place?.address || '';
+  $('#notesInput').value = place?.notes || '';
+  $('#deletePlaceBtn').hidden = !place;
+  $('#placeMeta').textContent = place
+    ? `Registrado por ${place.createdBy || 'sin nombre'} el ${fmtDateTime(place.createdAt)}.`
+    : `Se registrará a nombre de ${state.name}.`;
+  renderFormTags();
+
+  const dlg = $('#placeDialog');
+  if (!dlg.open) dlg.showModal();
+  dlg.querySelector('.sheet-body').scrollTop = 0;
+
+  requestAnimationFrame(() => {
+    formMap.invalidateSize();
+    if (place) {
+      stopGps();
+      updateFormMarker(true);
+      renderGpsStatus();
+    } else {
+      // Mientras llega el GPS, mostramos la zona del territorio si ya hay puntos.
+      const last = territoryPlaces().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0];
+      if (last) formMap.setView([last.lat, last.lng], 17);
+      updateFormMarker(false);
+      startGps();
+    }
+  });
+}
+
+async function savePlace() {
+  if (form.lat == null) {
+    toast('Todavía no hay ubicación. Espera la señal del GPS o toca el mapa para marcarla.');
+    return;
+  }
+  const now = new Date().toISOString();
+  const base = form.editing || {
+    id: newId(),
+    territory: state.territory,
+    createdBy: state.name,
+    createdAt: now,
+  };
+  const record = {
+    ...base,
+    lat: form.lat,
+    lng: form.lng,
+    accuracy: form.manual ? null : (form.accuracy ?? null),
+    manual: form.manual,
+    address: cleanText($('#addressInput').value, 200),
+    notes: cleanText($('#notesInput').value, 1000),
+    tags: [...form.tags],
+    updatedAt: now,
+  };
+  try {
+    await db.put('places', record);
+  } catch (e) {
+    toast(`No se pudo guardar: ${e.message}`);
+    return;
+  }
+  const i = state.places.findIndex((p) => p.id === record.id);
+  if (i >= 0) state.places[i] = record;
+  else state.places.push(record);
+  closePlaceDialog();
+  render();
+  toast(form.editing ? 'Cambios guardados' : 'Ubicación guardada');
+  askPersist();
+}
+
+async function deletePlace() {
+  const p = form.editing;
+  if (!p || !confirm('¿Eliminar esta ubicación? No se puede deshacer.')) return;
+  await db.remove('places', p.id);
+  state.places = state.places.filter((x) => x.id !== p.id);
+  closePlaceDialog();
+  render();
+  toast('Ubicación eliminada');
+}
+
+function closePlaceDialog() {
+  stopGps();
+  const dlg = $('#placeDialog');
+  if (dlg.open) dlg.close();
+}
+
+/* ---------- Etiquetas ---------- */
+
+let tagDialogCallback = null;
+let selectedColor = CUSTOM_COLORS[0];
+
+function openTagDialog(onCreated) {
+  tagDialogCallback = onCreated;
+  const used = new Set(state.tags.map((t) => t.color));
+  selectedColor = CUSTOM_COLORS.find((c) => !used.has(c)) || CUSTOM_COLORS[0];
+  $('#tagNameInput').value = '';
+  renderSwatches();
+  $('#tagDialog').showModal();
+  $('#tagNameInput').focus();
+}
+
+function renderSwatches() {
+  $('#tagColors').innerHTML = CUSTOM_COLORS.map((c) => `
+    <button type="button" class="swatch ${c === selectedColor ? 'active' : ''}" style="--tag:${c}"
+      data-color="${c}" aria-label="Color ${c}" aria-pressed="${c === selectedColor}"></button>`).join('');
+}
+
+async function createTag() {
+  const name = cleanText($('#tagNameInput').value, 40).replace(/\s+/g, ' ');
+  if (!name) return;
+  if (state.tags.some((t) => normName(t.name) === normName(name))) {
+    toast('Ya existe una etiqueta con ese nombre.');
+    return;
+  }
+  const tag = { id: newId(), name, color: selectedColor, fixed: false, createdAt: new Date().toISOString() };
+  await db.put('tags', tag);
+  setTags([...state.tags, tag]);
+  $('#tagDialog').close();
+  tagDialogCallback?.(tag);
+  render();
+  toast(`Etiqueta “${name}” creada`);
+}
+
+async function deleteTag(id) {
+  const tag = state.tagsById.get(id);
+  if (!tag || tag.fixed) return;
+  const affected = state.places.filter((p) => (p.tags || []).includes(id));
+  const msg = affected.length
+    ? `¿Eliminar la etiqueta “${tag.name}”? Se quitará de ${plural(affected.length, 'ubicación', 'ubicaciones')}.`
+    : `¿Eliminar la etiqueta “${tag.name}”?`;
+  if (!confirm(msg)) return;
+  const updated = affected.map((p) => ({ ...p, tags: p.tags.filter((t) => t !== id) }));
+  await db.putMany('places', updated);
+  await db.remove('tags', id);
+  const byId = new Map(updated.map((p) => [p.id, p]));
+  state.places = state.places.map((p) => byId.get(p.id) || p);
+  setTags(state.tags.filter((t) => t.id !== id));
+  render();
+}
+
+/* ---------- Territorios ---------- */
+
+function openTerritoryDialog() {
+  const list = allTerritories();
+  $('#territoryList').innerHTML = list.length
+    ? list.map(([t, n]) => `
+        <li><button type="button" class="territory-item ${t === state.territory ? 'active' : ''}" data-territory="${esc(t)}">
+          <strong>Territorio ${esc(t)}</strong><span>${plural(n, 'lugar', 'lugares')}</span>
+        </button></li>`).join('')
+    : '<li class="muted">Escribe el número del territorio que vas a trabajar.</li>';
+  $('#newTerritoryInput').value = '';
+  $('#territoryDialog').showModal();
+}
+
+async function deleteTerritory() {
+  const t = state.territory;
+  if (!t) return;
+  const ids = territoryPlaces().map((p) => p.id);
+  const msg = ids.length
+    ? `¿Borrar el territorio ${t} con ${plural(ids.length, 'lugar', 'lugares')} de este celular?\n\nAsegúrate de haberlo compartido antes. No se puede deshacer.`
+    : `¿Quitar el territorio ${t} de la lista?`;
+  if (!confirm(msg)) return;
+  await db.removeMany('places', ids);
+  state.places = state.places.filter((p) => p.territory !== t);
+  state.extraTerritories = state.extraTerritories.filter((x) => x !== t);
+  localStorage.setItem('extraTerritories', JSON.stringify(state.extraTerritories));
+  const next = allTerritories().find(([x]) => x !== t)?.[0] || '';
+  state.territory = '';
+  localStorage.removeItem('territory');
+  toast(`Territorio ${t} borrado`);
+  if (next) setTerritory(next);
+  else {
+    render();
+    openTerritoryDialog();
+  }
+}
+
+/* ---------- Compartir ---------- */
+
+let shareText = '';
+
+function openShareDialog() {
+  const places = visiblePlaces();
+  if (!places.length) {
+    toast('No hay ubicaciones para compartir en este territorio.');
+    return;
+  }
+  const filterTag = state.tagsById.get(state.filter);
+  const filterLabel = state.filter === FILTER_NONE ? 'Sin etiqueta' : filterTag?.name;
+  $('#shareSummary').innerHTML = `<strong>Territorio ${esc(state.territory)}</strong> · ${plural(places.length, 'lugar', 'lugares')}` +
+    (filterLabel ? `<br><span class="muted small">Solo los de la etiqueta “${esc(filterLabel)}”. Elige “Todas” para enviar todo.</span>` : '');
+  shareText = buildShareText({ territory: state.territory, places, tagsById: state.tagsById, sharedBy: state.name });
+  $('#sharePreview').textContent = shareText;
+  $('#shareWhatsapp').href = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
+  $('#shareOtherBtn').textContent = navigator.share ? 'Otras apps' : 'Copiar texto';
+  $('#shareDialog').showModal();
+}
+
+async function shareOther() {
+  if (navigator.share) {
+    try {
+      await navigator.share({ text: shareText });
+    } catch (e) {
+      if (e.name !== 'AbortError') copyText(shareText);
+    }
+  } else {
+    copyText(shareText);
+  }
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Texto copiado. Pégalo en WhatsApp.');
+  } catch {
+    toast('No se pudo copiar el texto.');
+  }
+}
+
+async function shareFile(filename, content, title) {
+  // Se usa .txt porque es el tipo de archivo que Android y iPhone dejan compartir con WhatsApp.
+  const file = new File([content], filename, { type: 'text/plain' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title });
+      return;
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+    }
+  }
+  const url = URL.createObjectURL(file);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  toast('Archivo descargado. Envíalo desde WhatsApp como documento.');
+}
+
+function shareTerritoryFile() {
+  const places = visiblePlaces();
+  const data = buildExport({ places, tagsById: state.tagsById, exportedBy: state.name, territory: state.territory });
+  shareFile(
+    `territorio-${state.territory}-${fileDate()}.txt`.replace(/[^\w.-]+/g, '_'),
+    JSON.stringify(data),
+    `Territorio ${state.territory} (${plural(places.length, 'lugar', 'lugares')})`,
+  );
+}
+
+function backup() {
+  if (!state.places.length) {
+    toast('No hay ubicaciones guardadas.');
+    return;
+  }
+  const data = buildExport({
+    places: state.places,
+    tagsById: state.tagsById,
+    exportedBy: state.name,
+    allTags: state.tags.filter((t) => !t.fixed),
+  });
+  shareFile(`respaldo-ubicaciones-${fileDate()}.txt`, JSON.stringify(data), 'Respaldo de ubicaciones');
+}
+
+async function importFile(file) {
+  if (!file) return;
+  try {
+    const incoming = parseImport(await file.text());
+    const { placesToPut, tagsToPut, stats } = mergeImport({
+      existingPlaces: state.places,
+      existingTags: state.tags,
+      incoming,
+    });
+    await db.putMany('tags', tagsToPut);
+    await db.putMany('places', placesToPut);
+    setTags([...state.tags, ...tagsToPut]);
+    const byId = new Map(state.places.map((p) => [p.id, p]));
+    for (const p of placesToPut) byId.set(p.id, p);
+    state.places = [...byId.values()];
+
+    const territories = [...new Set(incoming.places.map((p) => p.territory))].sort(compareTerritories);
+    if (territories.length === 1 && territories[0] !== state.territory) setTerritory(territories[0]);
+    else render();
+
+    const parts = [];
+    if (stats.added) parts.push(plural(stats.added, 'nueva', 'nuevas'));
+    if (stats.updated) parts.push(plural(stats.updated, 'actualizada', 'actualizadas'));
+    if (stats.unchanged) parts.push(`${stats.unchanged} ya estaban`);
+    if (incoming.invalid) parts.push(`${incoming.invalid} con errores`);
+    const from = incoming.exportedBy ? ` de ${incoming.exportedBy}` : '';
+    toast(`Importado${from}: ${parts.join(', ') || 'sin ubicaciones'}. Territorio(s): ${territories.join(', ') || '—'}`, 5000);
+    askPersist();
+  } catch (e) {
+    toast(e.message, 5000);
+  }
+}
+
+/* ---------- Instalación y actualizaciones ---------- */
+
+let installPrompt = null;
+
+function setupInstall() {
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  if (standalone) return;
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  if (isIos) {
+    $('#installCard').hidden = false;
+    $('#installText').innerHTML = 'En iPhone: abre esta página en <strong>Safari</strong>, toca el botón <strong>Compartir</strong> y luego <strong>“Agregar a inicio”</strong>.';
+  }
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    installPrompt = e;
+    $('#installCard').hidden = false;
+    $('#installText').textContent = 'Instálala para abrirla como una app, sin internet y desde la pantalla de inicio.';
+    $('#installBtn').hidden = false;
+  });
+  $('#installBtn').addEventListener('click', async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    await installPrompt.userChoice;
+    installPrompt = null;
+    $('#installCard').hidden = true;
+  });
+  window.addEventListener('appinstalled', () => { $('#installCard').hidden = true; });
+}
+
+async function setupServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  let reloading = false;
+  let userAskedUpdate = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!userAskedUpdate || reloading) return;
+    reloading = true;
+    location.reload();
+  });
+  try {
+    const reg = await navigator.serviceWorker.register('./sw.js');
+    const showUpdate = () => {
+      $('#updateBanner').hidden = false;
+      $('#updateBtn').onclick = () => {
+        userAskedUpdate = true;
+        reg.waiting?.postMessage({ type: 'SKIP_WAITING' });
+      };
+    };
+    if (reg.waiting && navigator.serviceWorker.controller) showUpdate();
+    reg.addEventListener('updatefound', () => {
+      const w = reg.installing;
+      w?.addEventListener('statechange', () => {
+        if (w.state === 'installed' && navigator.serviceWorker.controller) showUpdate();
+      });
+    });
+    // Buscar versión nueva cuando la app vuelve a primer plano.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) reg.update().catch(() => {});
+    });
+  } catch (e) {
+    console.warn('Service worker no registrado', e);
+  }
+}
+
+function setupOnlineBadge() {
+  const update = () => { $('#offlineBadge').hidden = navigator.onLine; };
+  window.addEventListener('online', update);
+  window.addEventListener('offline', update);
+  update();
+}
+
+/* ---------- Eventos ---------- */
+
+function closeOnBackdrop(dlg) {
+  dlg.addEventListener('click', (e) => {
+    if (e.target === dlg) dlg.close();
+  });
+}
+
+function bindEvents() {
+  for (const tab of document.querySelectorAll('.tab')) {
+    tab.addEventListener('click', () => switchView(tab.dataset.view));
+  }
+  $('#territoryBtn').addEventListener('click', openTerritoryDialog);
+  $('#shareBtn').addEventListener('click', openShareDialog);
+  $('#addBtn').addEventListener('click', () => openPlaceDialog());
+
+  $('#filterBar').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-filter]');
+    if (!btn) return;
+    state.filter = state.filter === btn.dataset.filter ? 'all' : btn.dataset.filter;
+    mapNeedsFit = true;
+    render();
+  });
+
+  $('#placeList').addEventListener('click', (e) => {
+    const edit = e.target.closest('[data-edit]');
+    const show = e.target.closest('[data-show]');
+    if (edit) openPlaceDialog(state.places.find((p) => p.id === edit.dataset.edit));
+    else if (show) focusPlace(show.dataset.show);
+  });
+
+  // Cerrar diálogos con su botón ✕
+  for (const btn of document.querySelectorAll('[data-close]')) {
+    btn.addEventListener('click', () => btn.closest('dialog').close());
+  }
+  for (const id of ['#territoryDialog', '#shareDialog', '#tagDialog']) closeOnBackdrop($(id));
+
+  // Formulario de ubicación
+  const placeDialog = $('#placeDialog');
+  placeDialog.addEventListener('close', stopGps);
+  $('#placeForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    savePlace();
+  });
+  $('#gpsRetryBtn').addEventListener('click', () => {
+    // Se mantiene el punto actual hasta que llegue una lectura nueva del GPS.
+    form.accuracy = null;
+    form.fixTime = 0;
+    startGps();
+  });
+  $('#deletePlaceBtn').addEventListener('click', deletePlace);
+  $('#formTags').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-tag]');
+    if (!chip) return;
+    const id = chip.dataset.tag;
+    if (form.tags.has(id)) form.tags.delete(id);
+    else form.tags.add(id);
+    renderFormTags();
+  });
+  $('#addTagFormBtn').addEventListener('click', () => openTagDialog((tag) => {
+    form.tags.add(tag.id);
+    renderFormTags();
+  }));
+
+  // Etiquetas
+  $('#addTagSettingsBtn').addEventListener('click', () => openTagDialog());
+  $('#tagColors').addEventListener('click', (e) => {
+    const sw = e.target.closest('[data-color]');
+    if (!sw) return;
+    selectedColor = sw.dataset.color;
+    renderSwatches();
+  });
+  $('#tagForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    createTag();
+  });
+  $('#tagList').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-delete-tag]');
+    if (btn) deleteTag(btn.dataset.deleteTag);
+  });
+
+  // Territorios
+  $('#territoryList').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-territory]');
+    if (!btn) return;
+    setTerritory(btn.dataset.territory);
+    $('#territoryDialog').close();
+  });
+  $('#newTerritoryForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const t = cleanTerritory($('#newTerritoryInput').value);
+    if (!t) return;
+    setTerritory(t);
+    $('#territoryDialog').close();
+  });
+  $('#deleteTerritoryBtn').addEventListener('click', deleteTerritory);
+
+  // Bienvenida (no se puede cerrar sin completar)
+  const welcome = $('#welcomeDialog');
+  welcome.addEventListener('cancel', (e) => e.preventDefault());
+  $('#welcomeForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = cleanText($('#welcomeName').value, 60);
+    const t = cleanTerritory($('#welcomeTerritory').value);
+    if (!name || !t) return;
+    setName(name);
+    welcome.close();
+    setTerritory(t);
+    toast(`¡Listo, ${name}! Ya puedes guardar ubicaciones.`);
+  });
+
+  // Nombre
+  $('#nameForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = cleanText($('#nameInput').value, 60);
+    if (!name) return;
+    setName(name);
+    $('#nameInput').blur();
+    toast('Nombre guardado');
+  });
+
+  // Compartir
+  $('#shareFileBtn').addEventListener('click', shareTerritoryFile);
+  $('#shareOtherBtn').addEventListener('click', shareOther);
+  $('#backupBtn').addEventListener('click', backup);
+  $('#importInput').addEventListener('change', (e) => {
+    importFile(e.target.files[0]);
+    e.target.value = '';
+  });
+}
+
+/* ---------- Inicio ---------- */
+
+async function init() {
+  bindEvents();
+  setupOnlineBadge();
+  setupInstall();
+  try {
+    await loadData();
+  } catch (e) {
+    toast(`Error al abrir los datos: ${e.message}`, 8000);
+  }
+  switchView('list');
+  render();
+  if (!state.name || !state.territory) {
+    $('#welcomeName').value = state.name;
+    $('#welcomeTerritory').value = state.territory;
+    $('#welcomeDialog').showModal();
+  }
+  setupServiceWorker();
+}
+
+init();
