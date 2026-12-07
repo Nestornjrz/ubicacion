@@ -370,6 +370,9 @@ dialog::backdrop { background: rgba(10, 20, 30, 0.5); }
 fieldset { border: 0; padding: 0; margin: 14px 0; }
 legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
 
+.tags-hint { font-weight: 400; color: var(--muted); font-size: 0.9rem; }
+.tags-hint.missing { color: var(--danger); font-weight: 600; }
+
 .field { display: grid; gap: 6px; margin-bottom: 14px; }
 .field > span { font-weight: 600; }
 

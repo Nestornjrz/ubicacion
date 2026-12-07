@@ -382,11 +382,20 @@ function locationIsGood() {
   return form.fixTime > 0 && form.accuracy != null && form.accuracy <= GOOD_ACCURACY;
 }
 
+// Toda ubicación debe llevar al menos una etiqueta.
+function hasTag() {
+  return [...form.tags].some((id) => state.tagsById.has(id));
+}
+
 function updateSaveButton() {
   const btn = $('#savePlaceBtn');
-  const ok = locationIsGood();
-  btn.disabled = !ok;
-  btn.textContent = ok ? 'Guardar' : form.lat == null ? 'Esperando señal GPS…' : 'Esperando buena precisión…';
+  const locOk = locationIsGood();
+  const tagOk = hasTag();
+  btn.disabled = !(locOk && tagOk);
+  btn.textContent = !locOk
+    ? (form.lat == null ? 'Esperando señal GPS…' : 'Esperando buena precisión…')
+    : !tagOk ? 'Elige una etiqueta' : 'Guardar';
+  $('#tagsHint').classList.toggle('missing', !tagOk);
 }
 
 function renderGpsStatus(errorText) {
@@ -458,6 +467,7 @@ function renderFormTags() {
   $('#formTags').innerHTML = state.tags.map((t) => `
     <button type="button" class="chip ${form.tags.has(t.id) ? 'active' : ''}" style="--tag:${esc(t.color)}"
       data-tag="${esc(t.id)}" aria-pressed="${form.tags.has(t.id)}"><i class="dot"></i>${esc(t.name)}</button>`).join('');
+  updateSaveButton();
 }
 
 function openPlaceDialog(place = null) {
@@ -509,6 +519,10 @@ async function savePlace() {
     toast(form.lat == null
       ? 'Todavía no hay ubicación. Espera la señal del GPS.'
       : `La precisión todavía no es buena (±${Math.round(form.accuracy)} m). Espera unos segundos o corrige el punto en el mapa.`);
+    return;
+  }
+  if (!hasTag()) {
+    toast('Elige al menos una etiqueta antes de guardar.');
     return;
   }
   const now = new Date().toISOString();
