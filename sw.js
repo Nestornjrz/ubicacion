@@ -2,10 +2,11 @@
 // y guarda las partes del mapa que ya se vieron.
 // Cambia VERSION cada vez que publiques cambios en la app.
 
-const VERSION = 'v1';
+const VERSION = 'v2';
 const SHELL_CACHE = `shell-${VERSION}`;
 const TILE_CACHE = 'tiles-v1';
 const MAX_TILES = 3000;
+const SHARE_INBOX = 'share-inbox';
 
 const SHELL = [
   './',
@@ -47,8 +48,14 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET') return;
   const url = new URL(req.url);
+
+  // Android: archivo compartido desde WhatsApp (u otra app) hacia la app instalada.
+  if (req.method === 'POST' && url.origin === self.location.origin && url.pathname.endsWith('/share-target')) {
+    event.respondWith(receiveShare(req));
+    return;
+  }
+  if (req.method !== 'GET') return;
 
   if (url.hostname === 'tile.openstreetmap.org') {
     event.respondWith(tile(req));
@@ -66,6 +73,26 @@ self.addEventListener('fetch', (event) => {
     caches.match(req, { ignoreSearch: true, cacheName: SHELL_CACHE }).then((r) => r || fetch(req)),
   );
 });
+
+// Guarda los archivos recibidos para que la app los importe al abrirse.
+async function receiveShare(req) {
+  const back = new URL('./?compartido=1', self.registration.scope).href;
+  try {
+    const form = await req.formData();
+    const files = form.getAll('file').filter((f) => typeof f !== 'string');
+    const inbox = await caches.open(SHARE_INBOX);
+    for (const key of await inbox.keys()) await inbox.delete(key);
+    let i = 0;
+    for (const file of files) {
+      await inbox.put(new URL(`./__compartido/${i++}`, self.registration.scope).href, new Response(file, {
+        headers: { 'Content-Type': 'text/plain', 'X-Filename': encodeURIComponent(file.name || 'archivo.txt') },
+      }));
+    }
+  } catch (e) {
+    // Si algo falla, la app se abre igual y avisa que no recibió archivos.
+  }
+  return Response.redirect(back, 303);
+}
 
 let tilePuts = 0;
 

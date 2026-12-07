@@ -20,6 +20,11 @@ App web instalable (PWA) para guardar en el celular la ubicación de cada casa m
 - **Android (Chrome):** abre el enlace y toca **Instalar**. Si no aparece, usa el menú ⋮ → *Agregar a la pantalla principal*.
 - **iPhone (Safari):** abre el enlace, toca **Compartir** y luego **Agregar a inicio**.
 
+## Recibir un archivo por WhatsApp
+
+- **Android (app instalada):** en WhatsApp mantén presionado el archivo, toca **Compartir** y elige **Territorio**. La app se abre e importa las ubicaciones.
+- **iPhone:** en WhatsApp abre el archivo, toca Compartir → **Guardar en Archivos**. Luego, en la app: Ajustes → **Importar archivo**.
+
 ## Publicar una versión nueva
 
 Cada vez que cambies archivos de la app, sube el número de `VERSION` en [sw.js](sw.js), por ejemplo de `v1` a `v2`. Así los celulares descargan la versión nueva. La app avisa con un botón **Actualizar**.

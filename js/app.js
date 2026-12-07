@@ -9,6 +9,7 @@ import { tileLayer, pinIcon, placeMarker, locateControl } from './map.js';
 const L = window.L;
 const $ = (sel) => document.querySelector(sel);
 const NO_TAG_COLOR = '#78909c';
+const GOOD_ACCURACY = 15; // metros
 const FILTER_NONE = '__none__';
 
 const state = {
@@ -372,6 +373,22 @@ function updateFormMarker(recenter) {
   if (recenter) formMap.setView([form.lat, form.lng], Math.max(formMap.getZoom(), 18));
 }
 
+// Solo se guardan ubicaciones con precisión "buena", o corregidas a mano en el mapa.
+// Al editar, si no se tomó una lectura nueva, se conserva la ubicación ya guardada.
+function locationIsGood() {
+  if (form.lat == null) return false;
+  if (form.manual) return true;
+  if (form.editing && form.fixTime === 0) return true;
+  return form.fixTime > 0 && form.accuracy != null && form.accuracy <= GOOD_ACCURACY;
+}
+
+function updateSaveButton() {
+  const btn = $('#savePlaceBtn');
+  const ok = locationIsGood();
+  btn.disabled = !ok;
+  btn.textContent = ok ? 'Guardar' : form.lat == null ? 'Esperando señal GPS…' : 'Esperando buena precisión…';
+}
+
 function renderGpsStatus(errorText) {
   const el = $('#gpsStatus');
   el.className = 'gps-status';
@@ -379,15 +396,16 @@ function renderGpsStatus(errorText) {
   if (form.manual) {
     el.classList.add('good');
     el.textContent = 'Ubicación ajustada a mano.';
-  } else if (!waitingFix && form.lat != null && form.accuracy == null) {
+  } else if (!waitingFix && form.lat != null && form.fixTime === 0) {
     el.classList.add('good');
     el.textContent = 'Ubicación guardada.';
   } else if (!waitingFix && form.lat != null) {
     const acc = Math.round(form.accuracy);
-    const level = acc <= 15 ? 'good' : acc <= 40 ? 'fair' : 'poor';
-    const word = { good: 'buena', fair: 'regular', poor: 'baja, espera un momento' }[level];
+    const level = acc <= GOOD_ACCURACY ? 'good' : acc <= 40 ? 'fair' : 'poor';
     el.classList.add(level);
-    el.textContent = `${form.watchId != null ? 'GPS activo · ' : ''}Precisión ±${acc} m (${word})`;
+    el.textContent = level === 'good'
+      ? `Precisión ±${acc} m (buena) ✓`
+      : `Precisión ±${acc} m: todavía no es buena. Espera unos segundos al aire libre. Se puede guardar con ±${GOOD_ACCURACY} m o menos.`;
   } else if (errorText) {
     el.classList.add('poor');
     el.textContent = errorText;
@@ -395,6 +413,7 @@ function renderGpsStatus(errorText) {
     el.classList.add('searching');
     el.textContent = 'Buscando señal GPS…';
   }
+  updateSaveButton();
 }
 
 function startGps() {
@@ -407,10 +426,11 @@ function startGps() {
   renderGpsStatus();
   form.watchId = navigator.geolocation.watchPosition((pos) => {
     const { latitude, longitude, accuracy } = pos.coords;
-    const first = form.lat == null;
+    const current = form.fixTime > 0 && form.accuracy != null ? form.accuracy : Infinity;
     const stale = Date.now() - form.fixTime > 15000;
-    // Nos quedamos con la lectura más precisa, salvo que la anterior ya sea vieja.
-    if (first || stale || accuracy <= form.accuracy) {
+    // Nos quedamos con la lectura más precisa. Si la anterior ya es vieja se renueva,
+    // pero nunca se cambia una lectura buena por una mala.
+    if (accuracy <= current || (stale && (accuracy <= GOOD_ACCURACY || current > GOOD_ACCURACY))) {
       form.lat = latitude;
       form.lng = longitude;
       form.accuracy = accuracy;
@@ -453,6 +473,7 @@ function openPlaceDialog(place = null) {
   form.accuracy = place ? place.accuracy : null;
   form.fixTime = 0;
   form.manual = place ? !!place.manual : false;
+  renderGpsStatus();
 
   $('#placeTitle').textContent = place ? `Editar · Territorio ${place.territory}` : `Nueva · Territorio ${state.territory}`;
   $('#addressInput').value = place?.address || '';
@@ -484,8 +505,10 @@ function openPlaceDialog(place = null) {
 }
 
 async function savePlace() {
-  if (form.lat == null) {
-    toast('Todavía no hay ubicación. Espera la señal del GPS o toca el mapa para marcarla.');
+  if (!locationIsGood()) {
+    toast(form.lat == null
+      ? 'Todavía no hay ubicación. Espera la señal del GPS.'
+      : `La precisión todavía no es buena (±${Math.round(form.accuracy)} m). Espera unos segundos o corrige el punto en el mapa.`);
     return;
   }
   const now = new Date().toISOString();
@@ -950,6 +973,28 @@ function bindEvents() {
   });
 }
 
+// Android: la app se abrió desde "Compartir" de WhatsApp con un archivo.
+// El service worker lo dejó guardado en la caché 'share-inbox'.
+async function importSharedFiles() {
+  if (!new URLSearchParams(location.search).has('compartido')) return;
+  history.replaceState(null, '', location.pathname);
+  try {
+    const inbox = await caches.open('share-inbox');
+    const keys = await inbox.keys();
+    if (!keys.length) {
+      toast('No se recibió ningún archivo. En WhatsApp comparte el archivo, no el mensaje.', 6000);
+      return;
+    }
+    for (const key of keys) {
+      const res = await inbox.match(key);
+      if (res) await importFile(await res.blob());
+      await inbox.delete(key);
+    }
+  } catch (e) {
+    toast(`No se pudo leer el archivo compartido: ${e.message}`, 6000);
+  }
+}
+
 /* ---------- Inicio ---------- */
 
 async function init() {
@@ -963,6 +1008,7 @@ async function init() {
   }
   switchView('list');
   render();
+  await importSharedFiles();
   if (!state.name || !state.territory) {
     $('#welcomeName').value = state.name;
     $('#welcomeTerritory').value = state.territory;
