@@ -729,6 +729,37 @@ async function shareFile(filename, content, title, type = 'text/plain') {
   toast('Archivo descargado. Lo encuentras en la carpeta Descargas.');
 }
 
+// Mensaje para invitar a otros a instalar la app.
+function appInviteText() {
+  const url = new URL('./', location.href).href;
+  return [
+    'Te comparto la app *Ubicaciones de Territorio*: sirve para guardar las casas del territorio con etiquetas y observaciones, aun sin internet, y enviarlas por WhatsApp.',
+    '',
+    url,
+    '',
+    'Para instalarla:',
+    '• Android: ábrela en Chrome y toca "Instalar" (o menú ⋮ → "Agregar a la pantalla principal").',
+    '• iPhone: ábrela en Safari, toca Compartir → "Agregar a inicio".',
+  ].join('\n');
+}
+
+function setupShareApp() {
+  $('#shareAppWhatsapp').href = `https://wa.me/?text=${encodeURIComponent(appInviteText())}`;
+  $('#shareAppOtherBtn').textContent = navigator.share ? 'Otras apps' : 'Copiar enlace';
+  $('#shareAppOtherBtn').addEventListener('click', async () => {
+    const text = appInviteText();
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Ubicaciones de Territorio', text });
+        return;
+      } catch (e) {
+        if (e.name === 'AbortError') return;
+      }
+    }
+    copyText(text);
+  });
+}
+
 function exportCsv() {
   if (!state.places.length) {
     toast('No hay ubicaciones guardadas.');
@@ -1026,6 +1057,7 @@ async function init() {
   bindEvents();
   setupOnlineBadge();
   setupInstall();
+  setupShareApp();
   try {
     await loadData();
   } catch (e) {

@@ -2,7 +2,7 @@
 // y guarda las partes del mapa que ya se vieron.
 // Cambia VERSION cada vez que publiques cambios en la app.
 
-const VERSION = 'v4';
+const VERSION = 'v5';
 const SHELL_CACHE = `shell-${VERSION}`;
 const TILE_CACHE = 'tiles-v1';
 const MAX_TILES = 3000;

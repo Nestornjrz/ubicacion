@@ -324,6 +324,7 @@ textarea { resize: vertical; }
 .tag-admin .tag { font-size: 0.95rem; padding: 4px 12px; }
 
 .file-btn { cursor: pointer; }
+.share-app .btn { flex: 1; }
 
 /* ---------- Diálogos ---------- */
 
