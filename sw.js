@@ -2,7 +2,7 @@
 // y guarda las partes del mapa que ya se vieron.
 // Cambia VERSION cada vez que publiques cambios en la app.
 
-const VERSION = 'v5';
+const VERSION = 'v6';
 const SHELL_CACHE = `shell-${VERSION}`;
 const TILE_CACHE = 'tiles-v1';
 const MAX_TILES = 3000;
@@ -19,6 +19,7 @@ const SHELL = [
   './js/map.js',
   './vendor/leaflet/leaflet.js',
   './vendor/leaflet/leaflet.css',
+  './vendor/qrcode/qrcode.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/maskable-512.png',

@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="css/app.css">
   <script src="vendor/leaflet/leaflet.js" defer></script>
+  <script src="vendor/qrcode/qrcode.js" defer></script>
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
@@ -105,6 +106,10 @@
           <a id="shareAppWhatsapp" class="btn btn-whatsapp" href="#" target="_blank" rel="noopener">WhatsApp</a>
           <button id="shareAppOtherBtn" class="btn btn-outline" type="button">Otras apps</button>
         </div>
+        <button id="qrBtn" class="btn btn-outline btn-wide qr-open" type="button">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM18 14h3M14 18v3" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          Mostrar código QR
+        </button>
       </div>
 
       <div class="card">
@@ -244,6 +249,20 @@
         <summary>Ver el mensaje</summary>
         <pre id="sharePreview"></pre>
       </details>
+    </div>
+  </dialog>
+
+  <!-- Código QR de la app -->
+  <dialog id="qrDialog" class="sheet small-sheet">
+    <div class="sheet-head">
+      <h2>Código QR de la app</h2>
+      <button class="icon-btn" type="button" data-close aria-label="Cerrar">✕</button>
+    </div>
+    <div class="sheet-body qr-body">
+      <p class="muted">Que lo escaneen con la cámara del celular para abrir la app e instalarla.</p>
+      <div id="qrBox" class="qr-box"></div>
+      <p id="qrUrl" class="qr-url"></p>
+      <button id="qrShareBtn" class="btn btn-outline btn-wide" type="button">Compartir imagen del QR</button>
     </div>
   </dialog>
 

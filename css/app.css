@@ -325,6 +325,12 @@ textarea { resize: vertical; }
 
 .file-btn { cursor: pointer; }
 .share-app .btn { flex: 1; }
+.qr-open { margin-top: 8px; }
+
+.qr-body { text-align: center; }
+.qr-box { width: min(78vw, 320px); margin: 8px auto; }
+.qr-box svg { display: block; width: 100%; height: auto; border-radius: 8px; box-shadow: 0 0 0 1px var(--line); }
+.qr-url { font-weight: 600; overflow-wrap: anywhere; margin: 6px 0 14px; }
 
 /* ---------- Diálogos ---------- */
 

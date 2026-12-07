@@ -729,9 +729,96 @@ async function shareFile(filename, content, title, type = 'text/plain') {
   toast('Archivo descargado. Lo encuentras en la carpeta Descargas.');
 }
 
+function appUrl() {
+  return new URL('./', location.href).href;
+}
+
+/* ---------- Código QR ---------- */
+
+const QR_QUIET = 4; // margen blanco estándar alrededor del código, en módulos
+
+function makeQr(text) {
+  const qrcode = window.qrcode;
+  qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  return qr;
+}
+
+function qrSvg(qr, label) {
+  const n = qr.getModuleCount();
+  const size = n + QR_QUIET * 2;
+  let d = '';
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (qr.isDark(r, c)) d += `M${c + QR_QUIET} ${r + QR_QUIET}h1v1h-1z`;
+    }
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges" role="img" aria-label="${esc(label)}">
+    <rect width="${size}" height="${size}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+}
+
+// Imagen PNG con título, el QR y el enlace, lista para enviar o imprimir.
+function qrPng(qr, url) {
+  const W = 900;
+  const H = 1120;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#1f5f8b';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 54px system-ui, sans-serif';
+  ctx.fillText('Ubicaciones de Territorio', W / 2, 95);
+
+  const n = qr.getModuleCount();
+  const scale = Math.floor(760 / (n + QR_QUIET * 2));
+  const qrSize = scale * (n + QR_QUIET * 2);
+  const x0 = Math.round((W - qrSize) / 2);
+  const y0 = 140;
+  ctx.fillStyle = '#000';
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (qr.isDark(r, c)) ctx.fillRect(x0 + (c + QR_QUIET) * scale, y0 + (r + QR_QUIET) * scale, scale, scale);
+    }
+  }
+
+  ctx.fillStyle = '#1c2630';
+  ctx.font = '34px system-ui, sans-serif';
+  ctx.fillText('Escanea con la cámara del celular', W / 2, y0 + qrSize + 60);
+  ctx.fillStyle = '#5f6b76';
+  ctx.font = '28px system-ui, sans-serif';
+  ctx.fillText(url, W / 2, y0 + qrSize + 110);
+  return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+}
+
+function openQrDialog() {
+  if (!window.qrcode) {
+    toast('No se pudo generar el código QR.');
+    return;
+  }
+  const url = appUrl();
+  $('#qrBox').innerHTML = qrSvg(makeQr(url), `Código QR para abrir ${url}`);
+  $('#qrUrl').textContent = url;
+  $('#qrDialog').showModal();
+}
+
+async function shareQrImage() {
+  const url = appUrl();
+  const blob = await qrPng(makeQr(url), url);
+  if (!blob) {
+    toast('No se pudo crear la imagen.');
+    return;
+  }
+  shareFile('qr-ubicaciones-territorio.png', blob, 'Código QR de Ubicaciones de Territorio', 'image/png');
+}
+
 // Mensaje para invitar a otros a instalar la app.
 function appInviteText() {
-  const url = new URL('./', location.href).href;
+  const url = appUrl();
   return [
     'Te comparto la app *Ubicaciones de Territorio*: sirve para guardar las casas del territorio con etiquetas y observaciones, aun sin internet, y enviarlas por WhatsApp.',
     '',
@@ -744,6 +831,9 @@ function appInviteText() {
 }
 
 function setupShareApp() {
+  $('#qrBtn').addEventListener('click', openQrDialog);
+  $('#qrShareBtn').addEventListener('click', shareQrImage);
+  closeOnBackdrop($('#qrDialog'));
   $('#shareAppWhatsapp').href = `https://wa.me/?text=${encodeURIComponent(appInviteText())}`;
   $('#shareAppOtherBtn').textContent = navigator.share ? 'Otras apps' : 'Copiar enlace';
   $('#shareAppOtherBtn').addEventListener('click', async () => {
