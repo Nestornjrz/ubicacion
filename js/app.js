@@ -4,7 +4,8 @@ import {
   sortTags, placeTags, primaryTag, mapsUrl, fmtDateTime, fileDate, plural,
   buildShareText, buildExport, parseImport, mergeImport, buildCsv, csvSettings, migrateRenamedTags,
 } from './data.js';
-import { tileLayer, pinIcon, placeMarker, locateControl } from './map.js';
+import { tileLayer, pinIcon, placeMarker, locateControl, perimetrosLayer, perimetroBounds } from './map.js';
+import { revisarPunto } from './perimetros.js';
 import { initSecciones, seccionActual } from './territorios.js';
 import { DISPONIBLES } from './territorios-data.js';
 
@@ -241,6 +242,8 @@ let markersLayer = null;
 let markerById = new Map();
 let mapNeedsFit = true;
 let meLayer = null;
+let mainPerimetros = null;
+let mainPerimetrosDe = null;
 
 function showMap() {
   if (!mainMap) {
@@ -263,6 +266,11 @@ function showMap() {
 }
 
 function renderMapMarkers() {
+  if (mainPerimetrosDe !== state.territory) {
+    mainPerimetros?.remove();
+    mainPerimetros = perimetrosLayer(mainMap, state.territory);
+    mainPerimetrosDe = state.territory;
+  }
   markersLayer.clearLayers();
   markerById = new Map();
   const places = visiblePlaces();
@@ -273,8 +281,12 @@ function renderMapMarkers() {
     markerById.set(p.id, m);
   }
   if (mapNeedsFit && state.view === 'map') {
-    if (places.length) {
-      mainMap.fitBounds(markersLayer.getBounds(), { padding: [40, 40], maxZoom: 18 });
+    // Se muestra el territorio entero y todos sus puntos.
+    const zona = perimetroBounds(state.territory);
+    if (zona && places.length) zona.extend(markersLayer.getBounds());
+    const bounds = zona || (places.length ? markersLayer.getBounds() : null);
+    if (bounds) {
+      mainMap.fitBounds(bounds, { padding: [30, 30], maxZoom: 18 });
       mapNeedsFit = false;
     } else {
       locateMe(true);
@@ -338,6 +350,8 @@ const form = {
 };
 let formMap = null;
 let formMarker = null;
+let formPerimetros = null;
+let formPerimetrosDe = null;
 
 function gpsErrorText(err) {
   if (err?.code === 1) return 'Permiso de ubicación denegado. Actívalo en los ajustes del navegador para esta página.';
@@ -479,6 +493,12 @@ function openPlaceDialog(place = null) {
     return;
   }
   ensureFormMap();
+  const territory = place ? place.territory : state.territory;
+  if (formPerimetrosDe !== territory) {
+    formPerimetros?.remove();
+    formPerimetros = perimetrosLayer(formMap, territory);
+    formPerimetrosDe = territory;
+  }
   form.editing = place;
   form.tags = new Set(place ? (place.tags || []).filter((id) => state.tagsById.has(id)) : []);
   form.lat = place ? place.lat : null;
@@ -510,11 +530,25 @@ function openPlaceDialog(place = null) {
     } else {
       // Mientras llega el GPS, mostramos la zona del territorio si ya hay puntos.
       const last = territoryPlaces().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0];
+      const zona = perimetroBounds(state.territory);
       if (last) formMap.setView([last.lat, last.lng], 17);
+      else if (zona) formMap.fitBounds(zona, { padding: [10, 10] });
       updateFormMarker(false);
       startGps();
     }
   });
+}
+
+// Aviso (sin bloquear) si el punto parece caer fuera del perímetro del territorio.
+function confirmInsideTerritory() {
+  const territory = form.editing ? form.editing.territory : state.territory;
+  const moved = !form.editing || form.editing.lat !== form.lat || form.editing.lng !== form.lng;
+  if (!moved) return true;
+  const check = revisarPunto(territory, form.lat, form.lng);
+  if (check.ok) return true;
+  return confirm(check.otro
+    ? `Este punto parece estar en el territorio ${check.otro}, no en el ${territory}.\n\n¿Guardarlo igual en el territorio ${territory}?`
+    : `Este punto parece estar fuera del territorio ${territory}.\n\n¿Guardarlo igual?`);
 }
 
 async function savePlace() {
@@ -528,6 +562,7 @@ async function savePlace() {
     toast('Elige al menos una etiqueta antes de guardar.');
     return;
   }
+  if (!confirmInsideTerritory()) return;
   const now = new Date().toISOString();
   const base = form.editing || {
     id: newId(),

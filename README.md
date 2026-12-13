@@ -15,6 +15,8 @@ La barra de abajo tiene dos botones:
 - **No en casa:** las ubicaciones guardadas, con su lista, mapa y ajustes.
 - **Territorios:** los 40 territorios y el mapa general. Al tocar un número se abre la tarjeta S-12-S, que se puede ampliar con dos dedos o con doble toque y girar para verla más grande. Abajo está el botón **Ver en Google Maps**. Los territorios cedidos se ven en gris y con la marca **Cedido**.
 
+En los mapas de **No en casa** se ve el perímetro del territorio elegido, resaltado, y el de los demás en gris. Al guardar un punto que cae fuera del perímetro, la app avisa (se puede guardar igual). Los perímetros salen del mapa general de Google My Maps y se guardan en [js/perimetros-data.js](js/perimetros-data.js). Si corriges un perímetro en My Maps, actualízalos con `node tools/actualizar-perimetros.mjs`, sube `VERSION` en `sw.js` y publica.
+
 Para marcar o desmarcar un territorio cedido, cambia la lista `CEDIDOS` en [js/territorios-data.js](js/territorios-data.js) y publica. Los enlaces de Google Maps están en el mismo archivo. Las tarjetas están en la carpeta `terr/` (`terr-1.webp` … `terr-40.webp`, y `terr-999.webp` para el mapa general). Si cambias una imagen, sube `TARJETAS_CACHE` en `js/territorios-data.js` y en `sw.js` (por ejemplo de `tarjetas-v1` a `tarjetas-v2`).
 
 Cada tarjeta queda guardada en el celular la primera vez que se abre. Con **Descargar todas las tarjetas** se guardan las 41 de una vez (unos 4 MB) para verlas sin internet.

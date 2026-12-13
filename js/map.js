@@ -1,5 +1,7 @@
 // Utilidades de mapa (Leaflet se carga como script global: window.L).
 
+import { PERIMETROS, LIMITE } from './perimetros.js';
+
 const L = window.L;
 
 export function tileLayer() {
@@ -50,4 +52,42 @@ export function locateControl(onClick) {
     },
   });
   return new Control();
+}
+
+// Perímetros de los territorios: el actual resaltado y los demás en gris, con su número.
+// Van en un panel propio, debajo de los puntos, y no reciben toques (así se puede marcar
+// el punto en el mapa del formulario).
+const ZOOM_ETIQUETAS = 14;
+
+export function perimetrosLayer(map, actual) {
+  if (!map.getPane('perimetros')) {
+    map.createPane('perimetros').style.zIndex = 350;
+    const etiquetas = () => map.getContainer().classList.toggle('sin-etiquetas', map.getZoom() < ZOOM_ETIQUETAS);
+    map.on('zoomend', etiquetas);
+    etiquetas();
+  }
+  const base = { pane: 'perimetros', interactive: false };
+  const capa = L.layerGroup();
+  if (LIMITE) {
+    L.polygon(LIMITE, { ...base, color: '#5f6b76', weight: 2, opacity: 0.8, dashArray: '6 6', fill: false }).addTo(capa);
+  }
+  const etiqueta = (pol, t, clase) => pol.bindTooltip(String(t), {
+    permanent: true, direction: 'center', pane: 'perimetros', className: `terr-label${clase}`,
+  });
+  for (const [t, anillo] of Object.entries(PERIMETROS)) {
+    if (t === String(actual)) continue;
+    etiqueta(L.polygon(anillo, { ...base, color: '#5f6b76', weight: 1.5, opacity: 0.7, fill: false }), t, '').addTo(capa);
+  }
+  const propio = PERIMETROS[String(actual)];
+  if (propio) {
+    etiqueta(L.polygon(propio, {
+      ...base, color: '#1f5f8b', weight: 3.5, opacity: 0.95, fillColor: '#1f5f8b', fillOpacity: 0.07,
+    }), actual, ' actual').addTo(capa);
+  }
+  return capa.addTo(map);
+}
+
+export function perimetroBounds(t) {
+  const anillo = PERIMETROS[String(t)];
+  return anillo ? L.latLngBounds(anillo) : null;
 }
