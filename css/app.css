@@ -227,19 +227,31 @@ main {
 .place-address { font-weight: 600; }
 .place-notes { color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
 .place-meta { font-size: 0.8rem; color: var(--muted); }
+.place-side {
+  display: flex;
+  flex-direction: column;
+  width: 72px;
+  flex-shrink: 0;
+  border-left: 1px solid var(--line);
+}
 .place-map-btn {
+  flex: 1;
   display: grid;
   place-items: center;
   align-content: center;
   gap: 2px;
-  width: 64px;
+  min-height: 48px;
+  padding: 4px 2px;
   border: 0;
-  border-left: 1px solid var(--line);
   background: none;
   color: var(--primary);
   font-size: 0.75rem;
   font-weight: 600;
+  line-height: 1.15;
+  text-align: center;
+  text-decoration: none;
 }
+.place-map-btn + .place-map-btn { border-top: 1px solid var(--line); }
 .place-main:active, .place-map-btn:active { background: #eef3f7; }
 
 .empty { text-align: center; color: var(--muted); padding: 40px 16px; }

@@ -177,10 +177,16 @@ function renderList() {
           ${p.notes ? `<div class="place-notes">${esc(p.notes)}</div>` : ''}
           <div class="place-meta">${esc(p.createdBy || 'Sin nombre')} · ${fmtDateTime(p.createdAt)}${accuracyText(p)}</div>
         </button>
-        <button type="button" class="place-map-btn" data-show="${esc(p.id)}" aria-label="Ver en el mapa">
-          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zm0 0v14m6-12v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
-          Mapa
-        </button>
+        <div class="place-side">
+          <button type="button" class="place-map-btn" data-show="${esc(p.id)}" aria-label="Ver en el mapa">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zm0 0v14m6-12v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+            Mapa
+          </button>
+          <a class="place-map-btn" href="${mapsUrl(p.lat, p.lng)}" target="_blank" rel="noopener" aria-label="Abrir en Google Maps">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" fill="currentColor"/></svg>
+            Google Maps
+          </a>
+        </div>
       </li>`;
   }).join('');
 }
