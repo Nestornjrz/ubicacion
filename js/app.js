@@ -2,7 +2,7 @@ import * as db from './db.js';
 import {
   FIXED_TAGS, CUSTOM_COLORS, newId, normName, cleanText, cleanTerritory, compareTerritories,
   sortTags, placeTags, primaryTag, mapsUrl, fmtDateTime, fileDate, plural,
-  buildShareText, buildExport, parseImport, mergeImport, buildCsv, csvSettings,
+  buildShareText, buildExport, parseImport, mergeImport, buildCsv, csvSettings, migrateRenamedTags,
 } from './data.js';
 import { tileLayer, pinIcon, placeMarker, locateControl } from './map.js';
 import { initSecciones, seccionActual } from './territorios.js';
@@ -55,7 +55,17 @@ function toast(msg, ms = 2800) {
 /* ---------- Datos ---------- */
 
 async function loadData() {
-  const storedTags = await db.getAll('tags');
+  let storedTags = await db.getAll('tags');
+  let places = await db.getAll('places');
+  const { tagIdsToRemove, placesToPut } = migrateRenamedTags(storedTags, places);
+  if (tagIdsToRemove.length) {
+    await db.removeMany('tags', tagIdsToRemove);
+    storedTags = storedTags.filter((t) => !tagIdsToRemove.includes(t.id));
+  }
+  if (placesToPut.length) {
+    await db.putMany('places', placesToPut);
+    places = await db.getAll('places');
+  }
   const byId = new Map(storedTags.map((t) => [t.id, t]));
   // Las etiquetas fijas siempre existen con su nombre y color originales.
   const fixedToPut = FIXED_TAGS.filter((f) => {
@@ -65,7 +75,7 @@ async function loadData() {
   await db.putMany('tags', fixedToPut);
   for (const f of fixedToPut) byId.set(f.id, f);
   setTags([...byId.values()]);
-  state.places = await db.getAll('places');
+  state.places = places;
 }
 
 function setTags(tags) {

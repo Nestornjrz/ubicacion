@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  FIXED_TAGS, buildShareText, buildExport, parseImport, mergeImport,
+  FIXED_TAGS, buildShareText, buildExport, parseImport, mergeImport, migrateRenamedTags,
   compareTerritories, primaryTag, mapsUrl, buildCsv, csvSettings,
 } from '../js/data.js';
 
@@ -71,6 +71,34 @@ test('importar crea etiquetas nuevas y respeta la versión más reciente', () =>
   assert.equal(fresh.tagsToPut[0].color, '#1565c0');
 });
 
+test('un archivo de la versión anterior con "No visitar" usa la etiqueta fija "No atiende"', () => {
+  const oldTags = [...FIXED_TAGS, { id: 'no-visitar', name: 'No visitar', color: '#c62828', fixed: true }];
+  const oldById = new Map(oldTags.map((t) => [t.id, t]));
+  const old = [{ ...places[1], id: 'v1', tags: ['no-visitar'] }];
+  const parsed = parseImport(JSON.stringify(buildExport({ places: old, tagsById: oldById, exportedBy: 'Ana' })));
+  assert.deepEqual(parsed.places[0].tags, ['No visitar']);
+  const { placesToPut, tagsToPut } = mergeImport({ existingPlaces: [], existingTags: FIXED_TAGS, incoming: parsed });
+  assert.equal(tagsToPut.length, 0, 'no crea una etiqueta suelta "No visitar"');
+  assert.deepEqual(placesToPut[0].tags, ['no-atiende']);
+});
+
+test('al abrir, se quita la etiqueta fija vieja y los lugares pasan a "No atiende"', () => {
+  const stored = [...FIXED_TAGS, { id: 'no-visitar', name: 'No visitar', color: '#c62828', fixed: true }];
+  const list = [
+    { id: 'a', tags: ['no-visitar', 'no-en-casa'] },
+    { id: 'b', tags: ['no-en-casa'] },
+    { id: 'c', tags: ['no-visitar', 'no-atiende'] },
+  ];
+  const { tagIdsToRemove, placesToPut } = migrateRenamedTags(stored, list);
+  assert.deepEqual(tagIdsToRemove, ['no-visitar']);
+  assert.deepEqual(placesToPut, [
+    { id: 'a', tags: ['no-atiende', 'no-en-casa'] },
+    { id: 'c', tags: ['no-atiende'] },
+  ]);
+  assert.deepEqual(migrateRenamedTags(FIXED_TAGS, [list[1]]), { tagIdsToRemove: [], placesToPut: [] });
+  assert.equal(FIXED_TAGS.find((t) => t.id === 'no-atiende').name, 'No atiende');
+});
+
 test('importar rechaza archivos ajenos y descarta lugares inválidos', () => {
   assert.throws(() => parseImport('hola'), /no se pudo leer/);
   assert.throws(() => parseImport('{"app":"otra","places":[]}'), /no es de la app/);
@@ -91,9 +119,9 @@ test('territorios se ordenan como números', () => {
   assert.deepEqual(['10', '2', '1', '21A', '3'].sort(compareTerritories), ['1', '2', '3', '10', '21A']);
 });
 
-test('el color del punto prioriza "No visitar"', () => {
-  const p = { tags: ['no-en-casa', 'c1', 'no-visitar'] };
-  assert.equal(primaryTag(p, tagsById).id, 'no-visitar');
+test('el color del punto prioriza "No atiende"', () => {
+  const p = { tags: ['no-en-casa', 'c1', 'no-atiende'] };
+  assert.equal(primaryTag(p, tagsById).id, 'no-atiende');
   assert.equal(primaryTag({ tags: ['c1'] }, tagsById).id, 'c1');
   assert.equal(primaryTag({ tags: [] }, tagsById), null);
 });
@@ -129,14 +157,14 @@ test('separadores del CSV según el idioma', () => {
 test('el CSV tiene una fila por lugar y una columna Sí/No por etiqueta', () => {
   const tricky = {
     id: 'p3', territory: '3', lat: -25.1, lng: -57.2, accuracy: 4.4, manual: false,
-    address: 'Calle "A"; casa 2', notes: '=SUMA(1)\nsegunda línea', tags: ['no-visitar'],
+    address: 'Calle "A"; casa 2', notes: '=SUMA(1)\nsegunda línea', tags: ['no-atiende'],
     createdBy: 'Luis', createdAt: '2026-12-05T12:00:00.000Z', updatedAt: '2026-12-05T12:00:00.000Z',
   };
   const csv = buildCsv({ places: [...places, tricky], tags, tagsById, decimal: ',', sep: ';' });
   assert.ok(csv.startsWith('\uFEFF'), 'lleva BOM para que Excel lea los acentos');
   const rows = parseCsv(csv.slice(1), ';');
   const [header, ...data] = rows;
-  assert.deepEqual(header.slice(0, 6), ['Territorio', 'Etiquetas', 'No en casa', 'No visitar', 'Quiere estudio', 'Revisita']);
+  assert.deepEqual(header.slice(0, 6), ['Territorio', 'Etiquetas', 'No en casa', 'No atiende', 'Quiere estudio', 'Revisita']);
   assert.equal(data.length, 3);
   assert.ok(data.every((r) => r.length === header.length), 'todas las filas tienen las mismas columnas');
 

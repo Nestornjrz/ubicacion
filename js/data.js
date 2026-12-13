@@ -6,7 +6,7 @@ export const EXPORT_VERSION = 1;
 
 export const FIXED_TAGS = [
   { id: 'no-en-casa', name: 'No en casa', color: '#d98b00', fixed: true },
-  { id: 'no-visitar', name: 'No visitar', color: '#c62828', fixed: true },
+  { id: 'no-atiende', name: 'No atiende', color: '#c62828', fixed: true },
   { id: 'quiere-estudio', name: 'Quiere estudio', color: '#2e7d32', fixed: true },
 ];
 
@@ -16,8 +16,23 @@ export const CUSTOM_COLORS = [
 ];
 
 // Orden de prioridad para el color del punto en el mapa.
-const PRIORITY = ['no-visitar', 'quiere-estudio', 'no-en-casa'];
+const PRIORITY = ['no-atiende', 'quiere-estudio', 'no-en-casa'];
 const FIXED_ORDER = FIXED_TAGS.map((t) => t.id);
+
+// Etiquetas fijas que cambiaron: "No visitar" (id 'no-visitar') ahora es "No atiende".
+// Id anterior → id nuevo, y nombre anterior → id nuevo para importar archivos viejos.
+const RENAMED_FIXED_IDS = new Map([['no-visitar', 'no-atiende']]);
+const FORMER_FIXED_NAMES = new Map([['no visitar', 'no-atiende']]);
+
+// Al abrir la app: quita las etiquetas fijas con id anterior que quedaron guardadas
+// y pasa los lugares que las tuvieran a la etiqueta nueva.
+export function migrateRenamedTags(storedTags, places) {
+  const tagIdsToRemove = storedTags.filter((t) => RENAMED_FIXED_IDS.has(t.id)).map((t) => t.id);
+  const placesToPut = places
+    .filter((p) => (p.tags || []).some((id) => RENAMED_FIXED_IDS.has(id)))
+    .map((p) => ({ ...p, tags: [...new Set(p.tags.map((id) => RENAMED_FIXED_IDS.get(id) || id))] }));
+  return { tagIdsToRemove, placesToPut };
+}
 
 export function newId() {
   if (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function') {
@@ -284,6 +299,9 @@ export function mergeImport({ existingPlaces, existingTags, incoming, now = new 
     const key = normName(name);
     if (!key) return null;
     let tag = tagByName.get(key);
+    if (!tag && FORMER_FIXED_NAMES.has(key)) {
+      tag = existingTags.find((t) => t.id === FORMER_FIXED_NAMES.get(key));
+    }
     if (!tag) {
       tag = {
         id: newId(),
