@@ -1,11 +1,12 @@
 import * as db from './db.js';
 import {
-  FIXED_TAGS, CUSTOM_COLORS, newId, normName, cleanText, cleanTerritory, compareTerritories,
+  FIXED_TAGS, CUSTOM_COLORS, newId, normName, cleanText, compareTerritories,
   sortTags, placeTags, primaryTag, mapsUrl, fmtDateTime, fileDate, plural,
   buildShareText, buildExport, parseImport, mergeImport, buildCsv, csvSettings, migrateRenamedTags,
 } from './data.js';
 import { tileLayer, pinIcon, placeMarker, locateControl } from './map.js';
 import { initSecciones, seccionActual } from './territorios.js';
+import { DISPONIBLES } from './territorios-data.js';
 
 const L = window.L;
 const $ = (sel) => document.querySelector(sel);
@@ -19,19 +20,9 @@ const state = {
   tagsById: new Map(),
   name: localStorage.getItem('publisherName') || '',
   territory: localStorage.getItem('territory') || '',
-  extraTerritories: readJson('extraTerritories', []),
   filter: 'all',
   view: 'list',
 };
-
-function readJson(key, fallback) {
-  try {
-    const v = JSON.parse(localStorage.getItem(key));
-    return v ?? fallback;
-  } catch {
-    return fallback;
-  }
-}
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({
@@ -94,22 +85,16 @@ function visiblePlaces() {
   return list.filter((p) => (p.tags || []).includes(state.filter));
 }
 
-function allTerritories() {
+function placeCounts() {
   const counts = new Map();
-  for (const t of state.extraTerritories) counts.set(t, 0);
-  if (state.territory) counts.set(state.territory, 0);
   for (const p of state.places) counts.set(p.territory, (counts.get(p.territory) || 0) + 1);
-  return [...counts.entries()].sort((a, b) => compareTerritories(a[0], b[0]));
+  return counts;
 }
 
 function setTerritory(t) {
   state.territory = t;
   state.filter = 'all';
   localStorage.setItem('territory', t);
-  if (!state.extraTerritories.includes(t)) {
-    state.extraTerritories.push(t);
-    localStorage.setItem('extraTerritories', JSON.stringify(state.extraTerritories));
-  }
   mapNeedsFit = true;
   render();
 }
@@ -220,7 +205,8 @@ function renderSettings() {
   const n = territoryPlaces().length;
   const delBtn = $('#deleteTerritoryBtn');
   delBtn.textContent = state.territory ? `Borrar territorio ${state.territory} (${plural(n, 'lugar', 'lugares')})` : 'Borrar territorio';
-  delBtn.disabled = !state.territory;
+  // Un territorio disponible sin lugares no tiene nada que borrar.
+  delBtn.disabled = !state.territory || (!n && DISPONIBLES.includes(state.territory));
 }
 
 async function renderStorageInfo() {
@@ -647,15 +633,31 @@ async function deleteTag(id) {
 
 /* ---------- Territorios ---------- */
 
+// Botones con los territorios no cedidos (los de territorios-data.js).
+function territoryGridHtml(selected, counts) {
+  return DISPONIBLES.map((t) => {
+    const n = counts.get(t) || 0;
+    const on = t === selected;
+    return `
+      <button type="button" class="terr-btn pick-btn${on ? ' active' : ''}" data-territory="${esc(t)}"
+        aria-pressed="${on}" aria-label="Territorio ${esc(t)}${n ? `, ${plural(n, 'lugar', 'lugares')}` : ''}">
+        <span class="terr-num">${esc(t.padStart(2, '0'))}</span>
+        ${n ? `<span class="pick-count">${plural(n, 'lugar', 'lugares')}</span>` : ''}
+      </button>`;
+  }).join('');
+}
+
 function openTerritoryDialog() {
-  const list = allTerritories();
-  $('#territoryList').innerHTML = list.length
-    ? list.map(([t, n]) => `
-        <li><button type="button" class="territory-item ${t === state.territory ? 'active' : ''}" data-territory="${esc(t)}">
-          <strong>Territorio ${esc(t)}</strong><span>${plural(n, 'lugar', 'lugares')}</span>
-        </button></li>`).join('')
-    : '<li class="muted">Escribe el número del territorio que vas a trabajar.</li>';
-  $('#newTerritoryInput').value = '';
+  const counts = placeCounts();
+  $('#territoryGrid').innerHTML = territoryGridHtml(state.territory, counts);
+  // Territorios cedidos o importados que todavía tienen lugares en este celular.
+  const others = new Set([...counts.keys()].filter((t) => !DISPONIBLES.includes(t)));
+  if (state.territory && !DISPONIBLES.includes(state.territory)) others.add(state.territory);
+  $('#territoryList').innerHTML = [...others].sort(compareTerritories).map((t) => `
+    <li><button type="button" class="territory-item ${t === state.territory ? 'active' : ''}" data-territory="${esc(t)}">
+      <strong>Territorio ${esc(t)}</strong><span>${plural(counts.get(t) || 0, 'lugar', 'lugares')}</span>
+    </button></li>`).join('');
+  $('#territoryOthers').hidden = !others.size;
   $('#territoryDialog').showModal();
 }
 
@@ -665,21 +667,15 @@ async function deleteTerritory() {
   const ids = territoryPlaces().map((p) => p.id);
   const msg = ids.length
     ? `¿Borrar el territorio ${t} con ${plural(ids.length, 'lugar', 'lugares')} de este celular?\n\nAsegúrate de haberlo compartido antes. No se puede deshacer.`
-    : `¿Quitar el territorio ${t} de la lista?`;
+    : `¿Quitar el territorio ${t}?`;
   if (!confirm(msg)) return;
   await db.removeMany('places', ids);
   state.places = state.places.filter((p) => p.territory !== t);
-  state.extraTerritories = state.extraTerritories.filter((x) => x !== t);
-  localStorage.setItem('extraTerritories', JSON.stringify(state.extraTerritories));
-  const next = allTerritories().find(([x]) => x !== t)?.[0] || '';
   state.territory = '';
   localStorage.removeItem('territory');
   toast(`Territorio ${t} borrado`);
-  if (next) setTerritory(next);
-  else {
-    render();
-    openTerritoryDialog();
-  }
+  render();
+  openTerritoryDialog();
 }
 
 /* ---------- Compartir ---------- */
@@ -1086,17 +1082,10 @@ function bindEvents() {
   });
 
   // Territorios
-  $('#territoryList').addEventListener('click', (e) => {
+  $('#territoryDialog').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-territory]');
     if (!btn) return;
     setTerritory(btn.dataset.territory);
-    $('#territoryDialog').close();
-  });
-  $('#newTerritoryForm').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const t = cleanTerritory($('#newTerritoryInput').value);
-    if (!t) return;
-    setTerritory(t);
     $('#territoryDialog').close();
   });
   $('#deleteTerritoryBtn').addEventListener('click', deleteTerritory);
@@ -1104,11 +1093,25 @@ function bindEvents() {
   // Bienvenida (no se puede cerrar sin completar)
   const welcome = $('#welcomeDialog');
   welcome.addEventListener('cancel', (e) => e.preventDefault());
+  $('#welcomeGrid').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-territory]');
+    if (!btn) return;
+    welcomePick = btn.dataset.territory;
+    for (const b of $('#welcomeGrid').querySelectorAll('[data-territory]')) {
+      const on = b === btn;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
+  });
   $('#welcomeForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const name = cleanText($('#welcomeName').value, 60);
-    const t = cleanTerritory($('#welcomeTerritory').value);
-    if (!name || !t) return;
+    const t = welcomePick;
+    if (!name) return;
+    if (!t) {
+      toast('Elige el territorio que vas a trabajar.');
+      return;
+    }
     setName(name);
     welcome.close();
     setTerritory(t);
@@ -1161,11 +1164,13 @@ async function importSharedFiles() {
 /* ---------- Inicio ---------- */
 
 // La bienvenida pide los datos de "No en casa": solo se muestra en esa sección.
+let welcomePick = '';
 function showWelcomeIfNeeded() {
   if (state.name && state.territory) return;
   if (seccionActual() !== 'no-en-casa' || $('#welcomeDialog').open) return;
   $('#welcomeName').value = state.name;
-  $('#welcomeTerritory').value = state.territory;
+  welcomePick = DISPONIBLES.includes(state.territory) ? state.territory : '';
+  $('#welcomeGrid').innerHTML = territoryGridHtml(welcomePick, placeCounts());
   $('#welcomeDialog').showModal();
 }
 
@@ -1176,6 +1181,7 @@ function onSectionChange(section) {
 }
 
 async function init() {
+  localStorage.removeItem('extraTerritories'); // lista de territorios escritos a mano (ya no se usa)
   bindEvents();
   initSecciones(onSectionChange);
   setupOnlineBadge();

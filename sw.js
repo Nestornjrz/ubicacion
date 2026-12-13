@@ -2,7 +2,7 @@
 // las partes del mapa que ya se vieron y las tarjetas de territorio abiertas.
 // Cambia VERSION cada vez que publiques cambios en la app.
 
-const VERSION = 'v9';
+const VERSION = 'v10';
 const SHELL_CACHE = `shell-${VERSION}`;
 const TILE_CACHE = 'tiles-v1';
 const MAX_TILES = 3000;

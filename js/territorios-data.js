@@ -59,7 +59,11 @@ export const TERRITORIOS = Array.from({ length: 40 }, (_, i) => i + 1).map((n) =
   maps: MAPS[n],
 }));
 
-const GENERAL = { n: MAPA_GENERAL, cedido: false, maps: MAPS[MAPA_GENERAL] };
+// Territorios que se pueden elegir en "No en casa" para guardar ubicaciones (los no cedidos),
+// como texto: así se guardan en cada ubicación.
+export const DISPONIBLES = TERRITORIOS.filter((t) => !t.cedido).map((t) => String(t.n));
+
+const GENERAL ={ n: MAPA_GENERAL, cedido: false, maps: MAPS[MAPA_GENERAL] };
 
 export function territorio(n) {
   const num = Number(n);

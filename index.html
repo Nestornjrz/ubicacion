@@ -248,11 +248,12 @@
       <button class="icon-btn" type="button" data-close aria-label="Cerrar">✕</button>
     </div>
     <div class="sheet-body">
-      <form id="newTerritoryForm" class="row">
-        <input id="newTerritoryInput" type="text" inputmode="numeric" maxlength="20" placeholder="Número de territorio" required>
-        <button class="btn" type="submit">Abrir</button>
-      </form>
-      <ul id="territoryList" class="territory-list"></ul>
+      <p class="muted pick-hint">Toca el territorio que vas a trabajar.</p>
+      <div id="territoryGrid" class="terr-grid pick-grid"></div>
+      <div id="territoryOthers" hidden>
+        <h3 class="pick-title">Otros con lugares guardados</h3>
+        <ul id="territoryList" class="territory-list"></ul>
+      </div>
     </div>
   </dialog>
 
@@ -266,10 +267,10 @@
           <span>Tu nombre</span>
           <input id="welcomeName" type="text" maxlength="60" autocomplete="name" placeholder="Ej.: Juan Pérez" required>
         </label>
-        <label class="field">
-          <span>Número de territorio</span>
-          <input id="welcomeTerritory" type="text" inputmode="numeric" maxlength="20" placeholder="Ej.: 12" required>
-        </label>
+        <div class="field">
+          <span id="welcomeTerritoryLabel">Territorio que vas a trabajar</span>
+          <div id="welcomeGrid" class="terr-grid pick-grid" role="group" aria-labelledby="welcomeTerritoryLabel"></div>
+        </div>
       </div>
       <footer class="sheet-foot">
         <button class="btn btn-wide" type="submit">Empezar</button>

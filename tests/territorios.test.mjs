@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import {
-  TERRITORIOS, CEDIDOS, MAPA_GENERAL, TARJETAS_CACHE,
+  TERRITORIOS, CEDIDOS, DISPONIBLES, MAPA_GENERAL, TARJETAS_CACHE,
   territorio, titulo, numeroCorto, tarjetaUrl, todasLasTarjetas,
 } from '../js/territorios-data.js';
 
@@ -18,6 +18,12 @@ test('los cedidos son los mismos de la app anterior', () => {
   const cedidos = TERRITORIOS.filter((t) => t.cedido).map((t) => t.n);
   assert.deepEqual(cedidos, [9, 10, 11, 24, 25, 26, 29, 30, 31, 32, 33, 38]);
   assert.equal(cedidos.length, CEDIDOS.length);
+});
+
+test('para guardar ubicaciones se eligen solo los no cedidos, como texto', () => {
+  assert.equal(DISPONIBLES.length, 28);
+  for (const c of CEDIDOS) assert.ok(!DISPONIBLES.includes(String(c)), `cedido ${c}`);
+  assert.deepEqual(DISPONIBLES.slice(0, 9), ['1', '2', '3', '4', '5', '6', '7', '8', '12']);
 });
 
 test('cada territorio y el mapa general tienen un enlace de Google My Maps distinto', () => {

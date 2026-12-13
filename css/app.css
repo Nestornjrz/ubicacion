@@ -431,6 +431,13 @@ legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
 .territory-item span { color: var(--muted); font-size: 0.9rem; }
 .territory-item.active { border-color: var(--primary); background: #eef3f7; }
 
+/* Elegir territorio (no cedidos) en "No en casa" */
+.pick-hint { margin: 0 0 10px; }
+.pick-grid { margin-bottom: 0; }
+.pick-btn { border: 1.5px solid var(--line); box-shadow: none; }
+.pick-count { font-size: 0.68rem; color: var(--muted); }
+.pick-title { font-size: 0.95rem; margin: 18px 0 0; color: var(--muted); }
+
 .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
 .swatch {
   width: 40px;
@@ -599,6 +606,8 @@ dialog .toast { bottom: calc(86px + var(--safe-bottom)); }
 .terr-num { font-size: 1.3rem; font-weight: 700; line-height: 1.1; }
 .terr-btn.cedido { background: #e3e8ec; color: var(--muted); box-shadow: none; }
 .terr-btn.cedido:active { background: #d5dce1; }
+.pick-btn.active, .pick-btn.active:active { background: var(--primary); border-color: var(--primary); color: #fff; }
+.pick-btn.active .pick-count { color: rgba(255, 255, 255, 0.85); }
 .terr-flag {
   font-size: 0.66rem;
   font-weight: 700;
