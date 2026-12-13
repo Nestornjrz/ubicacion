@@ -8,6 +8,17 @@ App web instalable (PWA) para guardar en el celular la ubicación de cada casa m
 - Se puede compartir como **mensaje** de WhatsApp (con un enlace de Google Maps por lugar) o como **archivo** para importar en la app de otra persona.
 - Los datos se guardan solo en el celular (IndexedDB). No hay servidor.
 
+## Secciones
+
+La barra de abajo tiene dos botones:
+
+- **No en casa:** las ubicaciones guardadas, con su lista, mapa y ajustes.
+- **Territorios:** los 40 territorios y el mapa general. Al tocar un número se abre la tarjeta S-12-S, que se puede ampliar con dos dedos o con doble toque y girar para verla más grande. Abajo está el botón **Ver en Google Maps**. Los territorios cedidos se ven en gris y con la marca **Cedido**.
+
+Para marcar o desmarcar un territorio cedido, cambia la lista `CEDIDOS` en [js/territorios-data.js](js/territorios-data.js) y publica. Los enlaces de Google Maps están en el mismo archivo. Las tarjetas están en la carpeta `terr/` (`terr-1.webp` … `terr-40.webp`, y `terr-999.webp` para el mapa general). Si cambias una imagen, sube `TARJETAS_CACHE` en `js/territorios-data.js` y en `sw.js` (por ejemplo de `tarjetas-v1` a `tarjetas-v2`).
+
+Cada tarjeta queda guardada en el celular la primera vez que se abre. Con **Descargar todas las tarjetas** se guardan las 41 de una vez (unos 4 MB) para verlas sin internet.
+
 ## Publicar en GitHub Pages
 
 1. Sube el código a la rama `main` del repositorio.

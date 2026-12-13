@@ -5,6 +5,7 @@ import {
   buildShareText, buildExport, parseImport, mergeImport, buildCsv, csvSettings,
 } from './data.js';
 import { tileLayer, pinIcon, placeMarker, locateControl } from './map.js';
+import { initSecciones, seccionActual } from './territorios.js';
 
 const L = window.L;
 const $ = (sel) => document.querySelector(sel);
@@ -1143,8 +1144,24 @@ async function importSharedFiles() {
 
 /* ---------- Inicio ---------- */
 
+// La bienvenida pide los datos de "No en casa": solo se muestra en esa sección.
+function showWelcomeIfNeeded() {
+  if (state.name && state.territory) return;
+  if (seccionActual() !== 'no-en-casa' || $('#welcomeDialog').open) return;
+  $('#welcomeName').value = state.name;
+  $('#welcomeTerritory').value = state.territory;
+  $('#welcomeDialog').showModal();
+}
+
+function onSectionChange(section) {
+  if (section !== 'no-en-casa') return;
+  switchView(state.view); // el mapa se vuelve a acomodar al mostrarse
+  showWelcomeIfNeeded();
+}
+
 async function init() {
   bindEvents();
+  initSecciones(onSectionChange);
   setupOnlineBadge();
   setupInstall();
   setupShareApp();
@@ -1156,11 +1173,7 @@ async function init() {
   switchView('list');
   render();
   await importSharedFiles();
-  if (!state.name || !state.territory) {
-    $('#welcomeName').value = state.name;
-    $('#welcomeTerritory').value = state.territory;
-    $('#welcomeDialog').showModal();
-  }
+  showWelcomeIfNeeded();
   setupServiceWorker();
 }
 

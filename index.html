@@ -19,7 +19,9 @@
   <script src="vendor/qrcode/qrcode.js" defer></script>
   <script type="module" src="js/app.js"></script>
 </head>
-<body>
+<body data-section="no-en-casa">
+  <!-- ===== Sección "No en casa" ===== -->
+  <div id="sec-no-en-casa" class="section">
   <header class="topbar">
     <button id="territoryBtn" class="territory-btn" type="button" aria-haspopup="dialog">
       <span class="territory-caption">Territorio</span>
@@ -37,11 +39,6 @@
     <button class="tab" role="tab" data-view="map" aria-selected="false">Mapa</button>
     <button class="tab" role="tab" data-view="settings" aria-selected="false">Ajustes</button>
   </nav>
-
-  <div id="updateBanner" class="banner" hidden>
-    <span>Hay una versión nueva de la app.</span>
-    <button id="updateBtn" class="btn btn-small" type="button">Actualizar</button>
-  </div>
 
   <div id="filterBar" class="filter-bar" role="toolbar" aria-label="Filtrar por etiqueta"></div>
 
@@ -132,6 +129,77 @@
     <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" fill="currentColor"/></svg>
     Guardar ubicación
   </button>
+  </div>
+
+  <!-- ===== Sección "Territorios" ===== -->
+  <div id="sec-territorios" class="section" hidden>
+    <header class="topbar">
+      <h1 class="topbar-title">Territorios</h1>
+    </header>
+    <main>
+      <section class="view terr-view" aria-label="Territorios">
+        <button id="mapaGeneralBtn" class="terr-general" type="button">
+          <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zm0 0v14m6-12v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+          <span class="terr-general-text"><strong>Mapa general</strong><span>Todos los territorios</span></span>
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <p id="terrResumen" class="list-summary"></p>
+        <div id="terrGrid" class="terr-grid"></div>
+        <div id="terrOffline" class="card terr-offline" hidden>
+          <h2>Usar sin internet</h2>
+          <p id="terrOfflineText" class="muted"></p>
+          <button id="terrDownloadBtn" class="btn btn-outline btn-wide" type="button" hidden>Descargar todas las tarjetas</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="updateBanner" class="banner" hidden>
+    <span>Hay una versión nueva de la app.</span>
+    <button id="updateBtn" class="btn btn-small" type="button">Actualizar</button>
+  </div>
+
+  <!-- Barra inferior -->
+  <nav class="tabbar" role="tablist" aria-label="Secciones">
+    <button class="tabbar-item" role="tab" type="button" data-section="no-en-casa" aria-selected="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="ic-shape" d="M4 10.5L12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      No en casa
+    </button>
+    <button class="tabbar-item" role="tab" type="button" data-section="territorios" aria-selected="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="ic-shape" d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 4v14M15 6v14" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+      Territorios
+    </button>
+  </nav>
+
+  <!-- Tarjeta del territorio -->
+  <dialog id="terrDialog" class="sheet terr-dialog" aria-labelledby="terrTitle">
+    <div class="sheet-head">
+      <h2 id="terrTitle">Territorio</h2>
+      <button id="terrCloseBtn" class="icon-btn" type="button" aria-label="Cerrar">✕</button>
+    </div>
+    <p id="terrCedido" class="terr-cedido" hidden>Territorio cedido</p>
+    <div id="terrZoom" class="terr-zoom">
+      <img id="terrImg" alt="" draggable="false" hidden>
+      <p id="terrMsg" class="terr-msg" role="status"></p>
+      <div class="terr-zoom-btns">
+        <button id="terrRotate" class="map-btn" type="button" aria-label="Girar la tarjeta">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="11" width="12" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 4.5h3a7 7 0 0 1 7 7V14M16.5 11.5L19 14l2.5-2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button id="terrZoomIn" class="map-btn" type="button" aria-label="Acercar">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </button>
+        <button id="terrZoomOut" class="map-btn" type="button" aria-label="Alejar">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </div>
+    <footer class="sheet-foot">
+      <a id="terrMapsBtn" class="btn btn-wide" href="#" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" fill="currentColor"/></svg>
+        Ver en Google Maps
+      </a>
+    </footer>
+  </dialog>
 
   <!-- Nueva / editar ubicación -->
   <dialog id="placeDialog" class="sheet">

@@ -1,11 +1,13 @@
-// Service worker: guarda la app para que funcione sin internet
-// y guarda las partes del mapa que ya se vieron.
+// Service worker: guarda la app para que funcione sin internet,
+// las partes del mapa que ya se vieron y las tarjetas de territorio abiertas.
 // Cambia VERSION cada vez que publiques cambios en la app.
 
-const VERSION = 'v6';
+const VERSION = 'v7';
 const SHELL_CACHE = `shell-${VERSION}`;
 const TILE_CACHE = 'tiles-v1';
 const MAX_TILES = 3000;
+// Mismo nombre que TARJETAS_CACHE en js/territorios-data.js. Súbelo si cambian las imágenes de terr/.
+const TARJETAS_CACHE = 'tarjetas-v1';
 const SHARE_INBOX = 'share-inbox';
 
 const SHELL = [
@@ -17,6 +19,8 @@ const SHELL = [
   './js/data.js',
   './js/db.js',
   './js/map.js',
+  './js/territorios.js',
+  './js/territorios-data.js',
   './vendor/leaflet/leaflet.js',
   './vendor/leaflet/leaflet.css',
   './vendor/qrcode/qrcode.js',
@@ -37,7 +41,8 @@ self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
     await Promise.all(keys
-      .filter((k) => k.startsWith('shell-') && k !== SHELL_CACHE)
+      .filter((k) => (k.startsWith('shell-') && k !== SHELL_CACHE)
+        || (k.startsWith('tarjetas-') && k !== TARJETAS_CACHE))
       .map((k) => caches.delete(k)));
     await self.clients.claim();
   })());
@@ -63,6 +68,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (url.origin !== self.location.origin) return;
+
+  if (url.pathname.includes('/terr/')) {
+    event.respondWith(tarjeta(req));
+    return;
+  }
 
   if (req.mode === 'navigate') {
     event.respondWith(
@@ -93,6 +103,20 @@ async function receiveShare(req) {
     // Si algo falla, la app se abre igual y avisa que no recibió archivos.
   }
   return Response.redirect(back, 303);
+}
+
+// Tarjetas de territorio: se guardan la primera vez que se abren.
+async function tarjeta(req) {
+  const cache = await caches.open(TARJETAS_CACHE);
+  const cached = await cache.match(req, { ignoreSearch: true });
+  if (cached) return cached;
+  try {
+    const res = await fetch(req);
+    if (res.ok) await cache.put(req, res.clone());
+    return res;
+  } catch {
+    return new Response('', { status: 504, statusText: 'Sin conexión' });
+  }
 }
 
 let tilePuts = 0;

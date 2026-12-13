@@ -12,6 +12,7 @@
   --whatsapp: #1fa855;
   --radius: 14px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --tabbar-h: 57px;
   color-scheme: light;
 }
 
@@ -274,10 +275,10 @@ main {
 .btn-whatsapp:active { background: #178a45; }
 
 .fab {
-  position: fixed;
+  position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  bottom: calc(18px + var(--safe-bottom));
+  bottom: 18px;
   z-index: 1000;
   display: inline-flex;
   align-items: center;
@@ -481,7 +482,7 @@ legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  bottom: calc(86px + var(--safe-bottom));
+  bottom: calc(86px + var(--tabbar-h) + var(--safe-bottom));
   z-index: 2000;
   max-width: calc(100% - 32px);
   background: #263238;
@@ -491,3 +492,168 @@ legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
   font-size: 0.95rem;
 }
+dialog .toast { bottom: calc(86px + var(--safe-bottom)); }
+
+/* ---------- Secciones y barra inferior ---------- */
+
+.section {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.banner { flex-shrink: 0; }
+
+.tabbar {
+  display: flex;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--card);
+  border-top: 1px solid var(--line);
+  padding-bottom: var(--safe-bottom);
+}
+.tabbar-item {
+  flex: 1;
+  max-width: 180px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 56px;
+  padding: 8px 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+.tabbar-item svg { width: 24px; height: 24px; }
+.tabbar-item[aria-selected="true"] { color: var(--primary); font-weight: 600; }
+.tabbar-item[aria-selected="true"] .ic-shape { fill: currentColor; fill-opacity: 0.2; }
+
+/* ---------- Territorios ---------- */
+
+.topbar-title {
+  margin: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  font-size: 1.25rem;
+}
+
+.terr-view { padding-bottom: calc(16px + var(--safe-bottom)); }
+
+.terr-general {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  margin-bottom: 14px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--primary);
+  text-align: left;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+.terr-general:active { background: #eef3f7; }
+.terr-general-text { flex: 1; display: grid; color: var(--text); }
+.terr-general-text span { color: var(--muted); font-size: 0.9rem; }
+
+.terr-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.terr-btn {
+  min-height: 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--primary);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.terr-btn:active { background: #eef3f7; }
+.terr-num { font-size: 1.3rem; font-weight: 700; line-height: 1.1; }
+.terr-btn.cedido { background: #e3e8ec; color: var(--muted); box-shadow: none; }
+.terr-btn.cedido:active { background: #d5dce1; }
+.terr-flag {
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--danger);
+}
+
+.terr-offline {
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 14px;
+}
+.terr-offline h2 { font-size: 1.05rem; margin: 0 0 4px; }
+.terr-offline p { margin: 0 0 10px; }
+.terr-offline p:last-child { margin-bottom: 0; }
+
+/* Visor de la tarjeta, a pantalla completa en el celular */
+#terrDialog { height: 100dvh; border-radius: 0; max-width: 1100px; }
+@media (min-width: 600px) {
+  #terrDialog { height: 92dvh; border-radius: 18px; }
+}
+#terrDialog.cedido .sheet-head { box-shadow: inset 0 -3px 0 var(--danger); }
+
+.terr-cedido {
+  margin: 0;
+  padding: 8px 16px;
+  background: #fdecec;
+  color: var(--danger);
+  font-weight: 700;
+  text-align: center;
+}
+
+.terr-zoom {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: #fff;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.terr-zoom img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: none;
+  transform-origin: 0 0;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+.terr-msg {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+}
+.terr-zoom-btns {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: grid;
+  gap: 8px;
+}
+.terr-zoom-btns .map-btn { box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); }
