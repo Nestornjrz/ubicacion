@@ -489,6 +489,20 @@ legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
   color: #1a73e8;
 }
 
+.map-btn-texto {
+  width: auto;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+/* Vista satelital: logo de MapTiler y perímetros en colores claros para que se vean */
+.maptiler-logo { display: block; line-height: 0; }
+.maptiler-logo img { height: 20px; width: auto; }
+.mapa-satelite .leaflet-perimetros-pane path { stroke: #fff; }
+.mapa-satelite .leaflet-perimetros-pane path.perimetro-actual { stroke: #ffd54f; fill: #ffd54f; }
+
 .popup p { margin: 6px 0; }
 .popup-actions { display: flex; gap: 6px; margin-top: 8px; }
 .popup-actions .btn { color: #fff; }

@@ -4,7 +4,14 @@ import { PERIMETROS, LIMITE } from './perimetros.js';
 
 const L = window.L;
 
-export function tileLayer() {
+// Vista satelital de MapTiler. La clave se crea gratis en https://cloud.maptiler.com/account/keys/
+// y conviene limitarla al dominio del sitio ("Allowed HTTP origins"). Sin clave no aparece el botón.
+const MAPTILER_KEY = '38T9nxO6mYIoKdMN4Tc9';
+const SATELITE_URL = `https://api.maptiler.com/maps/hybrid-v4/{z}/{x}/{y}.jpg?key=${MAPTILER_KEY}`;
+const PREF_FONDO = 'fondoMapa';
+const EVENTO_FONDO = 'fondomapa';
+
+function callesLayer() {
   return L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     // Pedimos las imágenes con CORS para que el service worker pueda guardarlas
@@ -12,6 +19,132 @@ export function tileLayer() {
     crossOrigin: true,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
   });
+}
+
+// Imágenes de 512 px: llenan la pantalla con menos pedidos y así rinde más el cupo gratis.
+// No se guardan para usar sin internet.
+function sateliteLayer() {
+  return L.tileLayer(SATELITE_URL, {
+    tileSize: 512,
+    zoomOffset: -1,
+    minZoom: 1,
+    maxZoom: 19,
+    crossOrigin: true,
+    attribution: '<a href="https://www.maptiler.com/copyright/" target="_blank" rel="noopener">&copy; MapTiler</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">&copy; OpenStreetMap</a>',
+  });
+}
+
+function logoMapTiler() {
+  const Control = L.Control.extend({
+    options: { position: 'bottomleft' },
+    onAdd() {
+      const a = L.DomUtil.create('a', 'maptiler-logo');
+      a.href = 'https://www.maptiler.com';
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.innerHTML = '<img src="https://api.maptiler.com/resources/logo.svg" alt="MapTiler">';
+      L.DomEvent.disableClickPropagation(a);
+      return a;
+    },
+  });
+  return new Control();
+}
+
+const fondoGuardado = () => (MAPTILER_KEY && localStorage.getItem(PREF_FONDO) === 'satelite' ? 'satelite' : 'calles');
+
+// La elección vale para todos los mapas de la app.
+function elegirFondo(fondo) {
+  localStorage.setItem(PREF_FONDO, fondo);
+  window.dispatchEvent(new CustomEvent(EVENTO_FONDO));
+}
+
+// Antes de usar la vista satelital se prueba una imagen: sin internet, con la clave mal
+// puesta o con el cupo del mes agotado, MapTiler no la entrega. Devuelve el aviso, o null.
+let sateliteFunciona = false;
+async function probarSatelite() {
+  if (sateliteFunciona) return null;
+  let res;
+  try {
+    res = await fetch(SATELITE_URL.replace('{z}/{x}/{y}', '0/0/0'), { cache: 'no-store' });
+  } catch {
+    return 'Sin internet: la vista satelital no está disponible.';
+  }
+  if (!res.ok) {
+    return 'La vista satelital no está disponible: MapTiler no la entregó (clave no válida o se acabó el cupo gratis del mes).';
+  }
+  sateliteFunciona = true;
+  return null;
+}
+
+// Fondo del mapa (calles o satélite) con un botón para cambiarlo, si hay clave de MapTiler.
+export function fondoMapa(map, avisar) {
+  const capas = { calles: callesLayer(), satelite: MAPTILER_KEY ? sateliteLayer() : null };
+  const logo = logoMapTiler();
+  let actual = null;
+  let boton = null;
+
+  const poner = (fondo) => {
+    if (fondo === actual) return;
+    if (actual) capas[actual].remove();
+    capas[fondo].addTo(map);
+    actual = fondo;
+    const satelite = fondo === 'satelite';
+    map.getContainer().classList.toggle('mapa-satelite', satelite);
+    if (satelite) logo.addTo(map);
+    else logo.remove();
+    if (boton) {
+      boton.textContent = satelite ? 'Calles' : 'Satélite';
+      boton.setAttribute('aria-label', satelite ? 'Ver el mapa de calles' : 'Ver la vista satelital');
+    }
+  };
+
+  const volverACalles = (aviso) => {
+    elegirFondo('calles');
+    if (aviso) avisar(aviso);
+  };
+
+  const usarSatelite = async () => {
+    elegirFondo('satelite');
+    const aviso = await probarSatelite();
+    if (aviso && actual === 'satelite') volverACalles(aviso);
+  };
+
+  if (!capas.satelite) {
+    poner('calles');
+    return;
+  }
+
+  const Control = L.Control.extend({
+    options: { position: 'topright' },
+    onAdd() {
+      boton = L.DomUtil.create('button', 'map-btn map-btn-texto');
+      boton.type = 'button';
+      L.DomEvent.disableClickPropagation(boton);
+      L.DomEvent.on(boton, 'click', (e) => {
+        L.DomEvent.preventDefault(e);
+        if (actual === 'satelite') elegirFondo('calles');
+        else usarSatelite();
+      });
+      return boton;
+    },
+  });
+  new Control().addTo(map);
+
+  // Si se corta internet a mitad de camino, las imágenes fallan: se vuelve al mapa de calles,
+  // que sí tiene guardadas las zonas ya vistas.
+  let fallos = 0;
+  capas.satelite.on('tileload', () => { fallos = 0; });
+  capas.satelite.on('tileerror', () => {
+    if (++fallos >= 4 && actual === 'satelite') {
+      fallos = 0;
+      sateliteFunciona = false;
+      volverACalles('No se pudo cargar la vista satelital. Se volvió al mapa de calles.');
+    }
+  });
+
+  window.addEventListener(EVENTO_FONDO, () => poner(fondoGuardado()));
+  poner(fondoGuardado());
+  if (actual === 'satelite') usarSatelite();
 }
 
 export function pinIcon(color = '#1f5f8b') {
@@ -81,7 +214,7 @@ export function perimetrosLayer(map, actual) {
   const propio = PERIMETROS[String(actual)];
   if (propio) {
     etiqueta(L.polygon(propio, {
-      ...base, color: '#1f5f8b', weight: 3.5, opacity: 0.95, fillColor: '#1f5f8b', fillOpacity: 0.07,
+      ...base, className: 'perimetro-actual', color: '#1f5f8b', weight: 3.5, opacity: 0.95, fillColor: '#1f5f8b', fillOpacity: 0.07,
     }), actual, ' actual').addTo(capa);
   }
   return capa.addTo(map);

@@ -4,7 +4,7 @@ import {
   sortTags, placeTags, primaryTag, mapsUrl, fmtDateTime, fileDate, plural,
   buildShareText, buildExport, parseImport, mergeImport, buildCsv, csvSettings, migrateRenamedTags,
 } from './data.js';
-import { tileLayer, pinIcon, placeMarker, locateControl, perimetrosLayer, perimetroBounds } from './map.js';
+import { fondoMapa, pinIcon, placeMarker, locateControl, perimetrosLayer, perimetroBounds } from './map.js';
 import { revisarPunto } from './perimetros.js';
 import { initSecciones, seccionActual } from './territorios.js';
 import { DISPONIBLES } from './territorios-data.js';
@@ -248,9 +248,9 @@ let mainPerimetrosDe = null;
 function showMap() {
   if (!mainMap) {
     mainMap = L.map('map', { zoomControl: true }).setView([0, 0], 2);
-    tileLayer().addTo(mainMap);
     markersLayer = L.featureGroup().addTo(mainMap);
     locateControl(locateMe).addTo(mainMap);
+    fondoMapa(mainMap, toast);
     mainMap.on('popupopen', (e) => {
       const node = e.popup.getElement();
       node?.querySelector('[data-edit]')?.addEventListener('click', (ev) => {
@@ -362,7 +362,7 @@ function gpsErrorText(err) {
 function ensureFormMap() {
   if (formMap) return;
   formMap = L.map('formMap', { zoomControl: false, attributionControl: true }).setView([0, 0], 2);
-  tileLayer().addTo(formMap);
+  fondoMapa(formMap, toast);
   formMarker = L.marker([0, 0], { draggable: true, icon: pinIcon(), keyboard: false });
   formMarker.on('dragend', () => {
     const ll = formMarker.getLatLng();
