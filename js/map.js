@@ -184,16 +184,18 @@ export function placeMarker(lat, lng, color) {
   });
 }
 
-// Botón "mi ubicación" dentro del mapa.
-export function locateControl(onClick) {
+const ICONO_UBICACION = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+
+// Botón "mi ubicación" dentro del mapa. Con texto, ocupa más pero se entiende mejor.
+export function locateControl(onClick, { texto = '', position = 'topright' } = {}) {
   const Control = L.Control.extend({
-    options: { position: 'topright' },
+    options: { position },
     onAdd() {
-      const btn = L.DomUtil.create('button', 'map-btn');
+      const btn = L.DomUtil.create('button', texto ? 'map-btn map-btn-texto map-btn-icono' : 'map-btn');
       btn.type = 'button';
-      btn.title = 'Mi ubicación';
-      btn.setAttribute('aria-label', 'Mi ubicación');
-      btn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+      btn.title = texto || 'Mi ubicación';
+      btn.setAttribute('aria-label', texto || 'Mi ubicación');
+      btn.innerHTML = texto ? `${ICONO_UBICACION}<span>${texto}</span>` : ICONO_UBICACION;
       L.DomEvent.disableClickPropagation(btn);
       L.DomEvent.on(btn, 'click', (e) => {
         L.DomEvent.preventDefault(e);

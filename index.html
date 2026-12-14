@@ -209,32 +209,38 @@
         <button class="icon-btn" type="button" data-close aria-label="Cerrar">✕</button>
       </header>
       <div class="sheet-body">
-        <div id="gpsStatus" class="gps-status" aria-live="polite">Buscando señal GPS…</div>
-        <div id="formMap" class="form-map"></div>
-        <div class="row gps-actions">
-          <button id="gpsRetryBtn" class="btn btn-small btn-outline" type="button">Usar mi ubicación actual</button>
-          <span class="muted small">Puedes arrastrar el marcador o tocar el mapa para corregir. Con «Satélite» se ven las casas.</span>
+        <!-- Paso 2: etiqueta elegida, arriba -->
+        <div id="placeTagSummary" class="tag-summary" hidden>
+          <span id="formTagSummary" class="tags"></span>
+          <button id="changeTagsBtn" class="link-btn" type="button">Cambiar</button>
         </div>
 
-        <fieldset>
-          <legend>Etiquetas <span id="tagsHint" class="tags-hint">(elige al menos una)</span></legend>
-          <div id="formTags" class="chips"></div>
-          <button id="addTagFormBtn" class="chip chip-add" type="button">+ Nueva</button>
-        </fieldset>
+        <!-- El GPS empieza al abrir el formulario: mientras se elige la etiqueta ya va promediando -->
+        <div id="gpsStatus" class="gps-status" aria-live="polite">Buscando señal GPS…</div>
 
-        <label class="field">
-          <span>Dirección o referencia</span>
-          <input id="addressInput" type="text" maxlength="200" placeholder="Ej.: Calle 5 #120, portón azul" autocomplete="off">
-        </label>
+        <!-- Paso 1: la etiqueta (obligatoria) -->
+        <section id="placeStepTag" class="place-step">
+          <p id="tagStepTitle" class="step-title">Elige la etiqueta</p>
+          <div id="formTags" class="tag-picker"></div>
+          <button id="addTagFormBtn" class="tag-pick tag-pick-add" type="button">+ Nueva etiqueta</button>
+        </section>
 
-        <label class="field">
-          <span>Observaciones</span>
-          <textarea id="notesInput" rows="3" maxlength="1000" placeholder="Ej.: Volver el sábado por la tarde"></textarea>
-        </label>
+        <!-- Paso 2: ubicación, dirección y observaciones -->
+        <section id="placeStepLoc" class="place-step place-step-loc" hidden>
+          <div id="formMap" class="form-map"></div>
+          <label class="field">
+            <span>Dirección o referencia</span>
+            <input id="addressInput" type="text" maxlength="200" placeholder="Ej.: Calle 5 #120, portón azul" autocomplete="off">
+          </label>
+          <label class="field">
+            <span>Observaciones</span>
+            <textarea id="notesInput" rows="2" maxlength="1000" placeholder="Ej.: Volver el sábado por la tarde"></textarea>
+          </label>
+        </section>
 
-        <p id="placeMeta" class="muted small"></p>
+        <p id="placeMeta" class="muted small place-meta"></p>
       </div>
-      <footer class="sheet-foot">
+      <footer id="placeFoot" class="sheet-foot">
         <button id="deletePlaceBtn" class="btn btn-danger-text" type="button" hidden>Eliminar</button>
         <button id="savePlaceBtn" class="btn btn-wide" type="submit">Guardar</button>
       </footer>

@@ -351,6 +351,8 @@ const form = {
   serie: nuevaSerie(), // lecturas buenas del GPS que se promedian
   lecturas: 0, // cuántas entran en el punto actual
   revisando: false, // se está revisando el pin en el mapa antes de guardar
+  paso: 1, // 1: elegir la etiqueta; 2: ubicación, dirección y observaciones
+  cambiando: false, // se volvió al paso 1 con "Cambiar": se pueden marcar varias y luego "Listo"
   tags: new Set(),
 };
 let formMap = null;
@@ -368,13 +370,23 @@ function gpsErrorText(err) {
 function ensureFormMap() {
   if (formMap) return;
   formMap = L.map('formMap', { zoomControl: false, attributionControl: true }).setView([0, 0], 2);
+  locateControl(retakeGps, { texto: 'Mi ubicación', position: 'topleft' }).addTo(formMap);
   formFondo = fondoMapa(formMap, toast);
+  // El mapa ocupa el espacio que dejan los campos: si cambia de tamaño, Leaflet debe saberlo.
+  new ResizeObserver(() => formMap.invalidateSize()).observe($('#formMap'));
   formMarker = L.marker([0, 0], { draggable: true, icon: pinIcon(), keyboard: false });
   formMarker.on('dragend', () => {
     const ll = formMarker.getLatLng();
     setManualPosition(ll.lat, ll.lng);
   });
   formMap.on('click', (e) => setManualPosition(e.latlng.lat, e.latlng.lng));
+}
+
+// Volver a tomar la ubicación con el GPS. Se mantiene el punto actual hasta que llegue una lectura nueva.
+function retakeGps() {
+  form.accuracy = null;
+  form.fixTime = 0;
+  startGps();
 }
 
 function setManualPosition(lat, lng) {
@@ -420,15 +432,22 @@ function hasTag() {
 
 function updateSaveButton() {
   const btn = $('#savePlaceBtn');
-  const locOk = locationIsGood();
   const tagOk = hasTag();
+  if (form.paso === 1) {
+    // Al elegir por primera vez, un toque en la etiqueta ya avanza: el botón no hace falta.
+    $('#placeFoot').hidden = !form.cambiando;
+    btn.disabled = !tagOk;
+    btn.textContent = tagOk ? 'Listo' : 'Elige una etiqueta';
+    return;
+  }
+  $('#placeFoot').hidden = false;
+  const locOk = locationIsGood();
   btn.disabled = !(locOk && tagOk);
   btn.textContent = !locOk
     ? (form.lat == null ? 'Esperando señal GPS…' : 'Esperando buena precisión…')
     : !tagOk ? 'Elige una etiqueta'
       : !needsPinCheck() ? 'Guardar'
         : form.revisando ? 'El pin está bien: guardar' : 'Revisar el pin y guardar';
-  $('#tagsHint').classList.toggle('missing', !tagOk);
 }
 
 function renderGpsStatus(errorText) {
@@ -449,13 +468,14 @@ function renderGpsStatus(errorText) {
     const acc = Math.round(form.accuracy);
     const level = acc <= GOOD_ACCURACY ? 'good' : acc <= 40 ? 'fair' : 'poor';
     el.classList.add(level);
+    // Corto, para dejarle lugar al mapa: el verde y el ✓ ya dicen que la precisión es buena.
     const promedio = form.lecturas >= OBJETIVO_LECTURAS
       ? ` · Promedio de ${form.lecturas} lecturas.`
       : form.lecturas > 0
-        ? ` · Promediando lecturas (${form.lecturas} de ${OBJETIVO_LECTURAS}): quédate quieto unos segundos.`
-        : '';
+        ? ` · Promediando ${form.lecturas} de ${OBJETIVO_LECTURAS}: quédate quieto.`
+        : ' (buena)';
     el.textContent = level === 'good'
-      ? `Precisión ±${acc} m (buena) ✓${promedio}`
+      ? `Precisión ±${acc} m ✓${promedio}`
       : `Precisión ±${acc} m: todavía no es buena. Espera unos segundos al aire libre. Se puede guardar con ±${GOOD_ACCURACY} m o menos.`;
   } else if (errorText) {
     el.classList.add('poor');
@@ -526,9 +546,56 @@ function stopGps() {
 
 function renderFormTags() {
   $('#formTags').innerHTML = state.tags.map((t) => `
-    <button type="button" class="chip ${form.tags.has(t.id) ? 'active' : ''}" style="--tag:${esc(t.color)}"
+    <button type="button" class="tag-pick ${form.tags.has(t.id) ? 'active' : ''}" style="--tag:${esc(t.color)}"
       data-tag="${esc(t.id)}" aria-pressed="${form.tags.has(t.id)}"><i class="dot"></i>${esc(t.name)}</button>`).join('');
+  $('#formTagSummary').innerHTML = state.tags.filter((t) => form.tags.has(t.id)).map((t) => tagChip(t)).join('');
+  $('#tagStepTitle').textContent = form.cambiando
+    ? 'Elige una o más etiquetas y toca «Listo»'
+    : 'Elige la etiqueta';
   updateSaveButton();
+}
+
+// Formulario por pasos: primero la etiqueta (obligatoria), después la ubicación y los datos,
+// con el mapa ocupando el espacio libre.
+function goToStep(paso) {
+  form.paso = paso;
+  if (paso === 2) form.cambiando = false;
+  $('#placeStepTag').hidden = paso !== 1;
+  $('#placeStepLoc').hidden = paso !== 2;
+  $('#placeTagSummary').hidden = paso !== 2;
+  // "Se registrará a nombre de…" va en el paso 1; al editar, "Registrado por…" también en el 2.
+  $('#placeMeta').hidden = paso === 2 && !form.editing;
+  renderFormTags();
+  $('#placeDialog .sheet-body').scrollTop = 0;
+  if (paso === 2) requestAnimationFrame(frameFormMap);
+}
+
+// Toque en una etiqueta del paso 1. La primera vez elige esa sola y avanza; después de
+// "Cambiar" se pueden marcar o desmarcar varias. Una etiqueta recién creada queda marcada.
+function pickTag(id, nueva = false) {
+  if (!form.cambiando) {
+    form.tags = new Set([id]);
+    goToStep(2);
+    return;
+  }
+  if (form.tags.has(id) && !nueva) form.tags.delete(id);
+  else form.tags.add(id);
+  renderFormTags();
+}
+
+// Al mostrar el mapa del paso 2: se ajusta a su tamaño y se centra en el pin
+// o, si todavía no hay ubicación, en el último punto o la zona del territorio.
+function frameFormMap() {
+  formMap.invalidateSize();
+  updateFormMarker(false);
+  if (form.lat != null) {
+    formMap.setView([form.lat, form.lng], Math.max(formMap.getZoom(), 18));
+    return;
+  }
+  const last = territoryPlaces().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0];
+  const zona = perimetroBounds(state.territory);
+  if (last) formMap.setView([last.lat, last.lng], 17);
+  else if (zona) formMap.fitBounds(zona, { padding: [10, 10] });
 }
 
 function openPlaceDialog(place = null) {
@@ -561,28 +628,20 @@ function openPlaceDialog(place = null) {
   $('#placeMeta').textContent = place
     ? `Registrado por ${place.createdBy || 'sin nombre'} el ${fmtDateTime(place.createdAt)}.`
     : `Se registrará a nombre de ${state.name}.`;
-  renderFormTags();
 
   const dlg = $('#placeDialog');
   if (!dlg.open) dlg.showModal();
-  dlg.querySelector('.sheet-body').scrollTop = 0;
+  // Un lugar ya guardado tiene su etiqueta: se abre directo en el paso 2.
+  form.cambiando = false;
+  goToStep(form.tags.size ? 2 : 1);
 
-  requestAnimationFrame(() => {
-    formMap.invalidateSize();
-    if (place) {
-      stopGps();
-      updateFormMarker(true);
-      renderGpsStatus();
-    } else {
-      // Mientras llega el GPS, mostramos la zona del territorio si ya hay puntos.
-      const last = territoryPlaces().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0];
-      const zona = perimetroBounds(state.territory);
-      if (last) formMap.setView([last.lat, last.lng], 17);
-      else if (zona) formMap.fitBounds(zona, { padding: [10, 10] });
-      updateFormMarker(false);
-      startGps();
-    }
-  });
+  if (place) {
+    stopGps();
+    renderGpsStatus();
+  } else {
+    // El GPS empieza ya: mientras se elige la etiqueta, va juntando lecturas.
+    startGps();
+  }
 }
 
 // Revisión del pin antes de guardar: se congela el punto (lo que se revisa es lo que se guarda),
@@ -1141,27 +1200,22 @@ function bindEvents() {
   });
   $('#placeForm').addEventListener('submit', (e) => {
     e.preventDefault();
+    if (form.paso === 1) {
+      if (hasTag()) goToStep(2); // "Listo" después de "Cambiar"
+      return;
+    }
     savePlace();
-  });
-  $('#gpsRetryBtn').addEventListener('click', () => {
-    // Se mantiene el punto actual hasta que llegue una lectura nueva del GPS.
-    form.accuracy = null;
-    form.fixTime = 0;
-    startGps();
   });
   $('#deletePlaceBtn').addEventListener('click', deletePlace);
   $('#formTags').addEventListener('click', (e) => {
     const chip = e.target.closest('[data-tag]');
-    if (!chip) return;
-    const id = chip.dataset.tag;
-    if (form.tags.has(id)) form.tags.delete(id);
-    else form.tags.add(id);
-    renderFormTags();
+    if (chip) pickTag(chip.dataset.tag);
   });
-  $('#addTagFormBtn').addEventListener('click', () => openTagDialog((tag) => {
-    form.tags.add(tag.id);
-    renderFormTags();
-  }));
+  $('#addTagFormBtn').addEventListener('click', () => openTagDialog((tag) => pickTag(tag.id, true)));
+  $('#changeTagsBtn').addEventListener('click', () => {
+    form.cambiando = true;
+    goToStep(1);
+  });
 
   // Etiquetas
   $('#addTagSettingsBtn').addEventListener('click', () => openTagDialog());

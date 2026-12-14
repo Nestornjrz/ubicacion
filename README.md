@@ -3,6 +3,7 @@
 App web instalable (PWA) para guardar en el celular la ubicación de cada casa mientras se recorre el territorio. Cada ubicación lleva etiquetas y observaciones. La app funciona sin internet y permite compartir por WhatsApp.
 
 - Etiquetas fijas: **No en casa**, **No atiende**, **Quiere estudio**, y las que el usuario cree.
+- Para guardar una ubicación hay dos pasos: primero se elige la etiqueta (un toque) y después se ve el mapa grande con la dirección y las observaciones. El GPS empieza a leer desde el primer paso.
 - Las ubicaciones se agrupan por número de territorio.
 - Mapa con los puntos de colores según la etiqueta (OpenStreetMap).
 - Se puede compartir como **mensaje** de WhatsApp (con un enlace de Google Maps por lugar) o como **archivo** para importar en la app de otra persona.

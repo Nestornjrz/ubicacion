@@ -390,8 +390,6 @@ dialog::backdrop { background: rgba(10, 20, 30, 0.5); }
 fieldset { border: 0; padding: 0; margin: 14px 0; }
 legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
 
-.tags-hint { font-weight: 400; color: var(--muted); font-size: 0.9rem; }
-.tags-hint.missing { color: var(--danger); font-weight: 600; }
 
 .field { display: grid; gap: 6px; margin-bottom: 14px; }
 .field > span { font-weight: 600; }
@@ -415,7 +413,59 @@ legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
   overflow: hidden;
   background: #dfe6ea;
 }
-.gps-actions { margin: 8px 0 4px; }
+
+/* Formulario de ubicación por pasos. En el paso 2 el mapa ocupa todo el alto que dejan los campos. */
+#placeDialog .sheet-body { display: flex; flex-direction: column; padding-top: 10px; }
+#placeDialog .sheet-body > * { flex-shrink: 0; }
+#placeDialog .gps-status { padding: 8px 10px; font-size: 0.9rem; }
+.place-step[hidden], .tag-summary[hidden], .sheet-foot[hidden] { display: none; }
+
+.step-title { font-weight: 700; font-size: 1.05rem; margin: 8px 0 10px; }
+.tag-picker { display: grid; gap: 10px; margin-bottom: 10px; }
+.tag-pick {
+  --tag: var(--primary);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  padding: 10px 16px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 600;
+  text-align: left;
+}
+.tag-pick .dot { width: 16px; height: 16px; border-radius: 50%; background: var(--tag); flex-shrink: 0; }
+.tag-pick:active { background: #eef3f7; }
+.tag-pick.active { background: var(--tag); border-color: var(--tag); color: #fff; }
+.tag-pick.active .dot { background: #fff; }
+.tag-pick-add { justify-content: center; border-style: dashed; color: var(--primary); }
+
+.tag-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.tag-summary .tag { font-size: 0.9rem; padding: 4px 12px; }
+.link-btn {
+  border: 0;
+  background: none;
+  padding: 6px 4px;
+  color: var(--primary);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.place-step-loc { display: flex; flex-direction: column; flex: 1 0 auto; }
+.place-step-loc .form-map { flex: 1 0 220px; height: auto; margin-bottom: 10px; }
+.place-step-loc .field { margin-bottom: 8px; gap: 4px; }
+.place-step-loc .field > span { font-size: 0.9rem; }
+.place-meta { margin: 2px 0 0; }
+.place-meta[hidden] { display: none; }
+@media (min-width: 600px) {
+  .place-step-loc .form-map { flex-basis: 340px; }
+}
 
 .territory-list { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 8px; }
 .territory-item {
@@ -497,6 +547,7 @@ legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
   font-size: 0.85rem;
   font-weight: 700;
 }
+.map-btn-icono { display: flex; align-items: center; gap: 6px; padding: 0 12px 0 8px; }
 
 /* Vista satelital: logo de MapTiler y perímetros en colores claros para que se vean */
 .maptiler-logo { display: block; line-height: 0; }
