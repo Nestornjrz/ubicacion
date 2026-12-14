@@ -77,6 +77,8 @@ async function probarSatelite() {
 }
 
 // Fondo del mapa (calles o satélite) con un botón para cambiarlo, si hay clave de MapTiler.
+// Devuelve verSatelite(), que muestra el satélite solo en este mapa y sin recordarlo
+// (para revisar el pin), y restaurar(), que vuelve al fondo elegido por el publicador.
 export function fondoMapa(map, avisar) {
   const capas = { calles: callesLayer(), satelite: MAPTILER_KEY ? sateliteLayer() : null };
   const logo = logoMapTiler();
@@ -109,9 +111,24 @@ export function fondoMapa(map, avisar) {
     if (aviso && actual === 'satelite') volverACalles(aviso);
   };
 
+  const controles = {
+    async verSatelite() {
+      if (!capas.satelite || actual === 'satelite') return;
+      poner('satelite');
+      const aviso = await probarSatelite();
+      if (aviso && actual === 'satelite') {
+        poner('calles');
+        avisar(aviso);
+      }
+    },
+    restaurar() {
+      poner(fondoGuardado());
+    },
+  };
+
   if (!capas.satelite) {
     poner('calles');
-    return;
+    return controles;
   }
 
   const Control = L.Control.extend({
@@ -145,6 +162,7 @@ export function fondoMapa(map, avisar) {
   window.addEventListener(EVENTO_FONDO, () => poner(fondoGuardado()));
   poner(fondoGuardado());
   if (actual === 'satelite') usarSatelite();
+  return controles;
 }
 
 export function pinIcon(color = '#1f5f8b') {

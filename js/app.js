@@ -14,6 +14,7 @@ const L = window.L;
 const $ = (sel) => document.querySelector(sel);
 const NO_TAG_COLOR = '#78909c';
 const GOOD_ACCURACY = 15; // metros
+const IDEAL_ACCURACY = 4; // metros: con más que esto, antes de guardar se pide revisar el pin en el mapa
 const FILTER_NONE = '__none__';
 
 const state = {
@@ -349,9 +350,11 @@ const form = {
   watchId: null,
   serie: nuevaSerie(), // lecturas buenas del GPS que se promedian
   lecturas: 0, // cuántas entran en el punto actual
+  revisando: false, // se está revisando el pin en el mapa antes de guardar
   tags: new Set(),
 };
 let formMap = null;
+let formFondo = null;
 let formMarker = null;
 let formPerimetros = null;
 let formPerimetrosDe = null;
@@ -365,7 +368,7 @@ function gpsErrorText(err) {
 function ensureFormMap() {
   if (formMap) return;
   formMap = L.map('formMap', { zoomControl: false, attributionControl: true }).setView([0, 0], 2);
-  fondoMapa(formMap, toast);
+  formFondo = fondoMapa(formMap, toast);
   formMarker = L.marker([0, 0], { draggable: true, icon: pinIcon(), keyboard: false });
   formMarker.on('dragend', () => {
     const ll = formMarker.getLatLng();
@@ -379,6 +382,7 @@ function setManualPosition(lat, lng) {
   form.lat = lat;
   form.lng = lng;
   form.manual = true;
+  form.revisando = false;
   updateFormMarker(false);
   renderGpsStatus();
 }
@@ -402,6 +406,13 @@ function locationIsGood() {
   return form.fixTime > 0 && form.accuracy != null && form.accuracy <= GOOD_ACCURACY;
 }
 
+// Con precisión buena pero no ideal (más de 4 m), antes de guardar se revisa en el mapa
+// que el pin esté sobre la casa. Un punto ajustado a mano ya fue revisado.
+function needsPinCheck() {
+  if (form.manual || form.fixTime === 0) return false;
+  return form.accuracy != null && form.accuracy > IDEAL_ACCURACY;
+}
+
 // Toda ubicación debe llevar al menos una etiqueta.
 function hasTag() {
   return [...form.tags].some((id) => state.tagsById.has(id));
@@ -414,7 +425,9 @@ function updateSaveButton() {
   btn.disabled = !(locOk && tagOk);
   btn.textContent = !locOk
     ? (form.lat == null ? 'Esperando señal GPS…' : 'Esperando buena precisión…')
-    : !tagOk ? 'Elige una etiqueta' : 'Guardar';
+    : !tagOk ? 'Elige una etiqueta'
+      : !needsPinCheck() ? 'Guardar'
+        : form.revisando ? 'El pin está bien: guardar' : 'Revisar el pin y guardar';
   $('#tagsHint').classList.toggle('missing', !tagOk);
 }
 
@@ -425,6 +438,10 @@ function renderGpsStatus(errorText) {
   if (form.manual) {
     el.classList.add('good');
     el.textContent = 'Ubicación ajustada a mano.';
+  } else if (form.revisando) {
+    el.classList.add('revisar');
+    el.textContent = `Precisión ±${Math.round(form.accuracy)} m. Revisa que el pin esté sobre la casa. `
+      + 'Si no lo está, arrástralo o toca la casa en el mapa.';
   } else if (!waitingFix && form.lat != null && form.fixTime === 0) {
     el.classList.add('good');
     el.textContent = 'Ubicación guardada.';
@@ -459,6 +476,7 @@ function startGps() {
   }
   form.serie = nuevaSerie();
   form.lecturas = 0;
+  form.revisando = false;
   renderGpsStatus();
   form.watchId = navigator.geolocation.watchPosition((pos) => {
     const { latitude, longitude, accuracy } = pos.coords;
@@ -532,6 +550,7 @@ function openPlaceDialog(place = null) {
   form.accuracy = place ? place.accuracy : null;
   form.fixTime = 0;
   form.lecturas = 0;
+  form.revisando = false;
   form.manual = place ? !!place.manual : false;
   renderGpsStatus();
 
@@ -566,6 +585,17 @@ function openPlaceDialog(place = null) {
   });
 }
 
+// Revisión del pin antes de guardar: se congela el punto (lo que se revisa es lo que se guarda),
+// se acerca el mapa y se muestra el satélite, si está disponible.
+function startPinCheck() {
+  stopGps();
+  form.revisando = true;
+  renderGpsStatus();
+  $('#placeDialog .sheet-body').scrollTop = 0;
+  formMap.setView([form.lat, form.lng], 19);
+  formFondo.verSatelite();
+}
+
 // Aviso (sin bloquear) si el punto parece caer fuera del perímetro del territorio.
 function confirmInsideTerritory() {
   const territory = form.editing ? form.editing.territory : state.territory;
@@ -587,6 +617,10 @@ async function savePlace() {
   }
   if (!hasTag()) {
     toast('Elige al menos una etiqueta antes de guardar.');
+    return;
+  }
+  if (needsPinCheck() && !form.revisando) {
+    startPinCheck();
     return;
   }
   if (!confirmInsideTerritory()) return;
@@ -1101,7 +1135,10 @@ function bindEvents() {
 
   // Formulario de ubicación
   const placeDialog = $('#placeDialog');
-  placeDialog.addEventListener('close', stopGps);
+  placeDialog.addEventListener('close', () => {
+    stopGps();
+    formFondo?.restaurar();
+  });
   $('#placeForm').addEventListener('submit', (e) => {
     e.preventDefault();
     savePlace();

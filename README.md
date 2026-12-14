@@ -57,11 +57,15 @@ Si agregas un archivo nuevo (JS, CSS o un ícono), agrégalo también a la lista
 ```sh
 python -m http.server 8000
 # abrir http://localhost:8000
-node --test tests/data.test.mjs
+node --test tests/*.test.mjs
 ```
+
+La vista satelital no carga en `localhost`: la clave de MapTiler solo acepta pedidos desde `nestornjrz.github.io`.
 
 ## Notas
 
 - El GPS funciona sin internet. El mapa necesita conexión la primera vez; las zonas que ya se vieron quedan guardadas para usarlas sin conexión.
+- Al marcar una ubicación, la app promedia las lecturas buenas del GPS (±15 m o menos). Con ±4 m o menos se guarda directo; entre 4 y 15 m, antes de guardar pide revisar el pin en el mapa (en satélite si hay internet).
+- La vista satelital es de MapTiler (plan gratis, cupo mensual). La clave está en [js/map.js](js/map.js) y en [cloud.maptiler.com](https://cloud.maptiler.com/account/keys/) está limitada al dominio del sitio. El consumo se ve en **Analytics**.
 - En iPhone, Safari puede borrar los datos de una app que no se abre por varias semanas. Conviene compartir el territorio pronto o crear un respaldo (Ajustes → Crear respaldo).
 - Leaflet 1.9.4 (`vendor/leaflet`) y qrcode-generator 1.4.4 (`vendor/qrcode`, licencia MIT) están incluidos para que funcionen sin conexión.

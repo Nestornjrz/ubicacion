@@ -407,6 +407,7 @@ legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
 .gps-status.good { background: #e8f5e9; color: var(--good); }
 .gps-status.fair { background: #fff3e0; color: var(--fair); }
 .gps-status.poor { background: #fdecec; color: var(--danger); }
+.gps-status.revisar { background: #fff8e1; color: #6d4c00; }
 
 .form-map {
   height: 210px;
