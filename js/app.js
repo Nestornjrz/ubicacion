@@ -6,6 +6,7 @@ import {
 } from './data.js';
 import { fondoMapa, pinIcon, placeMarker, locateControl, perimetrosLayer, perimetroBounds } from './map.js';
 import { revisarPunto } from './perimetros.js';
+import { OBJETIVO_LECTURAS, nuevaSerie, agregarLectura, promediar } from './gps.js';
 import { initSecciones, seccionActual } from './territorios.js';
 import { DISPONIBLES } from './territorios-data.js';
 
@@ -346,6 +347,8 @@ const form = {
   fixTime: 0,
   manual: false,
   watchId: null,
+  serie: nuevaSerie(), // lecturas buenas del GPS que se promedian
+  lecturas: 0, // cuántas entran en el punto actual
   tags: new Set(),
 };
 let formMap = null;
@@ -429,8 +432,13 @@ function renderGpsStatus(errorText) {
     const acc = Math.round(form.accuracy);
     const level = acc <= GOOD_ACCURACY ? 'good' : acc <= 40 ? 'fair' : 'poor';
     el.classList.add(level);
+    const promedio = form.lecturas >= OBJETIVO_LECTURAS
+      ? ` · Promedio de ${form.lecturas} lecturas.`
+      : form.lecturas > 0
+        ? ` · Promediando lecturas (${form.lecturas} de ${OBJETIVO_LECTURAS}): quédate quieto unos segundos.`
+        : '';
     el.textContent = level === 'good'
-      ? `Precisión ±${acc} m (buena) ✓`
+      ? `Precisión ±${acc} m (buena) ✓${promedio}`
       : `Precisión ±${acc} m: todavía no es buena. Espera unos segundos al aire libre. Se puede guardar con ±${GOOD_ACCURACY} m o menos.`;
   } else if (errorText) {
     el.classList.add('poor');
@@ -449,19 +457,37 @@ function startGps() {
     renderGpsStatus('Este navegador no permite usar el GPS.');
     return;
   }
+  form.serie = nuevaSerie();
+  form.lecturas = 0;
   renderGpsStatus();
   form.watchId = navigator.geolocation.watchPosition((pos) => {
     const { latitude, longitude, accuracy } = pos.coords;
-    const current = form.fixTime > 0 && form.accuracy != null ? form.accuracy : Infinity;
-    const stale = Date.now() - form.fixTime > 15000;
-    // Nos quedamos con la lectura más precisa. Si la anterior ya es vieja se renueva,
-    // pero nunca se cambia una lectura buena por una mala.
-    if (accuracy <= current || (stale && (accuracy <= GOOD_ACCURACY || current > GOOD_ACCURACY))) {
-      form.lat = latitude;
-      form.lng = longitude;
-      form.accuracy = accuracy;
-      form.fixTime = Date.now();
-      updateFormMarker(true);
+    const now = Date.now();
+    if (accuracy <= GOOD_ACCURACY) {
+      // Las lecturas buenas se promedian (ver js/gps.js).
+      const r = agregarLectura(form.serie, { lat: latitude, lng: longitude, acc: accuracy, t: now });
+      if (r !== 'descartada') {
+        const p = promediar(form.serie.lecturas);
+        form.lat = p.lat;
+        form.lng = p.lng;
+        form.accuracy = p.accuracy;
+        form.lecturas = p.n;
+        form.fixTime = now;
+        // Solo se centra el mapa al empezar, para no moverlo a cada rato mientras se mira.
+        updateFormMarker(r === 'nueva');
+      }
+    } else if (!form.serie.lecturas.length) {
+      // Mientras no hay lecturas buenas se muestra la más precisa, renovándola si ya es vieja.
+      // Una lectura mala nunca reemplaza a las buenas.
+      const current = form.fixTime > 0 && form.accuracy != null ? form.accuracy : Infinity;
+      if (accuracy <= current || now - form.fixTime > 15000) {
+        form.lat = latitude;
+        form.lng = longitude;
+        form.accuracy = accuracy;
+        form.lecturas = 0;
+        form.fixTime = now;
+        updateFormMarker(true);
+      }
     }
     renderGpsStatus();
   }, (err) => {
@@ -505,6 +531,7 @@ function openPlaceDialog(place = null) {
   form.lng = place ? place.lng : null;
   form.accuracy = place ? place.accuracy : null;
   form.fixTime = 0;
+  form.lecturas = 0;
   form.manual = place ? !!place.manual : false;
   renderGpsStatus();
 

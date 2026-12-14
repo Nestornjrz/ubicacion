@@ -2,7 +2,7 @@
 // las partes del mapa que ya se vieron y las tarjetas de territorio abiertas.
 // Cambia VERSION cada vez que publiques cambios en la app.
 
-const VERSION = 'v12';
+const VERSION = 'v13';
 const SHELL_CACHE = `shell-${VERSION}`;
 const TILE_CACHE = 'tiles-v1';
 const MAX_TILES = 3000;
@@ -17,6 +17,7 @@ const SHELL = [
   './css/app.css',
   './js/app.js',
   './js/data.js',
+  './js/gps.js',
   './js/db.js',
   './js/map.js',
   './js/perimetros.js',
