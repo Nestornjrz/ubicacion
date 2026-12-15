@@ -7,7 +7,9 @@ import {
 
 export const APP_ID = 'ubicaciones-territorio';
 // 2: cada lugar lleva su historial de visitas y las bajas (eliminado / unido a otra casa).
-export const EXPORT_VERSION = 2;
+// 3: las visitas pueden ser "ronda cerrada". Una app anterior las descartaría y mostraría esas
+//    casas como pendientes, por eso pide actualizar.
+export const EXPORT_VERSION = 3;
 
 export const FIXED_TAGS = [
   { id: 'no-en-casa', name: 'No en casa', color: '#d98b00', fixed: true },
@@ -120,6 +122,7 @@ export const RESULTADO_TEXTO = {
   'no-en-casa': 'Sigue no en casa',
   atendio: 'Atendió',
   'quiere-estudio': 'Quiere estudio',
+  'ronda-cerrada': 'Ronda cerrada',
 };
 
 export function textoVisita(v) {
@@ -173,7 +176,7 @@ export function buildShareText({ territory, places, tagsById, sharedBy, now = ne
     const names = placeTags(p, tagsById).map((t) => t.name);
     lines.push('');
     const estado = estadoVisitas(p);
-    lines.push(`*${i + 1}.* ${names.length ? names.join(', ') : (estado === 'atendio' ? 'Atendió' : 'Sin etiqueta')}`);
+    lines.push(`*${i + 1}.* ${names.length ? names.join(', ') : (estado === 'atendio' || estado === 'ronda-cerrada' ? RESULTADO_TEXTO[estado] : 'Sin etiqueta')}`);
     if (p.address) lines.push(`📍 ${p.address}`);
     if (p.notes) lines.push(`📝 ${p.notes}`);
     lines.push(`👤 ${p.createdBy || 'Sin nombre'} · ${fmtDateTime(p.createdAt)}`);
@@ -222,7 +225,7 @@ export function buildCsv({ places, tags, tagsById, decimal = '.', sep = ',' }) {
     'Latitud', 'Longitud', 'Precisión (m)', 'Ajustada a mano',
     'Registrado por', 'Fecha', 'Modificado', 'Google Maps', 'ID',
   ];
-  const ESTADO = { pendiente: 'Pendiente', atendio: 'Atendió', 'quiere-estudio': 'Quiere estudio' };
+  const ESTADO = { pendiente: 'Pendiente', atendio: 'Atendió', 'quiere-estudio': 'Quiere estudio', 'ronda-cerrada': 'Ronda cerrada' };
   const sorted = places.filter(activo).sort((a, b) =>
     compareTerritories(a.territory, b.territory) || String(a.createdAt).localeCompare(String(b.createdAt)));
   const rows = sorted.map((p) => {

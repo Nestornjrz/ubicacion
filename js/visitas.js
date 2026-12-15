@@ -5,7 +5,10 @@
 // El estado de la casa sale de la última visita:
 // - 'no-en-casa'      → pendiente (hay que volver);
 // - 'atendio'         → cerrada;
-// - 'quiere-estudio'  → cerrada, y la casa pasa a "Quiere estudio".
+// - 'quiere-estudio'  → cerrada, y la casa pasa a "Quiere estudio";
+// - 'ronda-cerrada'   → el encargado cerró la ronda del territorio con la casa todavía
+//                       pendiente: queda como historial. Si en otra ronda se vuelve a marcar
+//                       como "No en casa", su historial sigue y vuelve a estar pendiente.
 //
 // Un lugar dado de baja no se borra: queda marcado (`eliminado`, o `unidoA` si se unió con otra
 // casa repetida) para que la baja llegue también a los otros celulares al compartir.
@@ -15,7 +18,8 @@ import { distanciaM } from './gps.js';
 export const NO_EN_CASA = 'no-en-casa';
 export const ATENDIO = 'atendio';
 export const QUIERE_ESTUDIO = 'quiere-estudio';
-export const RESULTADOS = [NO_EN_CASA, ATENDIO, QUIERE_ESTUDIO];
+export const RONDA_CERRADA = 'ronda-cerrada';
+export const RESULTADOS = [NO_EN_CASA, ATENDIO, QUIERE_ESTUDIO, RONDA_CERRADA];
 export const MISMA_CASA_M = 20; // dos "No en casa" a menos de esto pueden ser la misma casa
 
 const MAX_VISITAS = 300;
@@ -43,16 +47,58 @@ export function ultimaVisita(p) {
   return v.length ? v[v.length - 1] : null;
 }
 
-// null (sin historial), 'pendiente', 'atendio' o 'quiere-estudio'.
+// null (sin historial), 'pendiente', 'atendio', 'quiere-estudio' o 'ronda-cerrada'.
 export function estadoVisitas(p) {
   const u = ultimaVisita(p);
   if (!u) return null;
   return u.result === NO_EN_CASA ? 'pendiente' : u.result;
 }
 
+export function pendiente(p) {
+  return estadoVisitas(p) === 'pendiente';
+}
+
 // Atendida: ya no hay que volver. Se oculta de las listas salvo en el filtro "Atendidos".
 export function atendido(p) {
   return estadoVisitas(p) === ATENDIO;
+}
+
+// Quedó pendiente al cerrar la ronda: es historial. Se ve solo con el filtro "Ronda cerrada".
+export function rondaCerrada(p) {
+  return estadoVisitas(p) === RONDA_CERRADA;
+}
+
+function mismoDia(a, b) {
+  const x = new Date(a);
+  const y = new Date(b);
+  return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate();
+}
+
+// Visitas hechas en el día de `now` (hora del celular). No cuentan el registro ni el cierre de ronda.
+export function visitasDelDia(p, now = new Date()) {
+  return (p.visits || []).filter((v) => !esInicio(v) && v.result !== RONDA_CERRADA && mismoDia(v.at, now));
+}
+
+// Cierra la ronda de un territorio: cada "No en casa" pendiente recibe una visita "ronda cerrada".
+// Devuelve los lugares que cambiaron. Las visitas tienen id fijo, así que cerrar dos veces en el
+// mismo instante no las repite.
+export function cerrarRonda(places, territory, by, now = new Date()) {
+  const at = new Date(now).toISOString();
+  return places
+    .filter((p) => p.territory === territory && activo(p) && pendiente(p))
+    .map((p) => agregarVisita(p, { id: `${p.id}#ronda#${at}`, at, by: by || '', result: RONDA_CERRADA, notes: '' }, now));
+}
+
+// Último cierre de ronda de un territorio: { at, by } o null.
+export function ultimaRonda(places, territory) {
+  let ultima = null;
+  for (const p of places) {
+    if (p.territory !== territory) continue;
+    for (const v of p.visits || []) {
+      if (v.result === RONDA_CERRADA && (!ultima || v.at > ultima.at)) ultima = { at: v.at, by: v.by };
+    }
+  }
+  return ultima;
 }
 
 // Visitas registradas después de la primera (la del registro del lugar).

@@ -818,3 +818,111 @@ dialog .toast { bottom: calc(86px + var(--safe-bottom)); }
   gap: 8px;
 }
 .terr-zoom-btns .map-btn { box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); }
+
+/* ---------- Modo de trabajo: Marcar / Visitar ---------- */
+/* El modo "Visitar" cambia el color de toda la sección "No en casa" para que se sepa con certeza
+   en qué modo se está. */
+
+#sec-no-en-casa { --tema: var(--primary); }
+#sec-no-en-casa.modo-visitar { --tema: #8a4f00; }
+#sec-no-en-casa .topbar,
+#sec-no-en-casa .tabs { background: var(--tema); }
+#sec-no-en-casa.modo-visitar main { background: #fbefd9; }
+
+.modo-bar {
+  display: flex;
+  gap: 6px;
+  padding: 2px 12px 10px;
+  background: var(--tema);
+  flex-shrink: 0;
+}
+.modo-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 6px 8px;
+  border: 1.5px solid rgba(255, 255, 255, 0.4);
+  border-radius: 12px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.88);
+  font-weight: 600;
+  font-size: 0.95rem;
+  line-height: 1.15;
+}
+.modo-btn svg { flex-shrink: 0; }
+.modo-btn[aria-pressed="true"] {
+  background: #fff;
+  border-color: #fff;
+  color: var(--tema);
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+.visit-bar {
+  flex-shrink: 0;
+  padding: 10px 14px 12px;
+  background: #fff3dc;
+  border-bottom: 1px solid #ecd3a0;
+  color: #5c3500;
+}
+.visit-bar-text { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 7px; }
+.visit-bar-text b { font-size: 1.15rem; }
+.visit-bar-sub { font-size: 0.9rem; font-weight: 700; }
+.visit-bar-track { height: 8px; border-radius: 999px; background: #f0d9ab; overflow: hidden; }
+.visit-bar-fill { height: 100%; width: 0; border-radius: 999px; background: #d98b00; transition: width 0.3s; }
+
+.place-dist {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #5c3500;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.place-hecha { opacity: 0.75; }
+.list-header { margin: 12px 4px 0; font-weight: 700; color: #5c3500; }
+.list-done {
+  padding: 14px;
+  border-radius: var(--radius);
+  background: #e8f5e9;
+  color: var(--good);
+  font-weight: 700;
+  text-align: center;
+}
+
+/* El botón de guardar pasa a segundo plano: en "Visitar" no se marcan casas, salvo alguna nueva. */
+body[data-modo="visitar"] .fab {
+  left: auto;
+  right: 14px;
+  transform: none;
+  padding: 11px 16px;
+  background: #fff;
+  color: #8a4f00;
+  border: 2px solid #8a4f00;
+  font-size: 0.95rem;
+}
+body[data-modo="visitar"] .fab:active { background: #fff3dc; }
+body[data-modo="visitar"] .fab svg { width: 20px; height: 20px; }
+body[data-modo="visitar"] .tabbar-item[data-section="no-en-casa"][aria-selected="true"] { color: #8a4f00; }
+
+/* Formulario de una casa nueva frente a un "No en casa" pendiente */
+.pending-near {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border: 1.5px solid #d98b00;
+  border-radius: 10px;
+  background: #fff3dc;
+  color: #5c3500;
+  font-size: 0.9rem;
+}
+.pending-near span { flex: 1; }
+.pending-near .btn { flex-shrink: 0; background: #b36b00; }
+
+.visit-links { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: -2px 0 6px; }

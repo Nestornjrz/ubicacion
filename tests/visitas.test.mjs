@@ -2,9 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  normalizarLugar, agregarVisita, combinarLugar, resolverUniones, unirLugares, cercanos,
+  normalizarLugar, agregarVisita, combinarLugar, resolverUniones, unirLugares, cercanos, ultimaVisita,
   posiblesDuplicados, claveParDuplicado, estadoVisitas, atendido, activo, etiquetasBloqueadas,
-  limpiarVisitas, visitasReales,
+  limpiarVisitas, visitasReales, cerrarRonda, ultimaRonda, visitasDelDia, pendiente, rondaCerrada,
 } from '../js/visitas.js';
 
 const casa = (extra = {}) => ({
@@ -166,4 +166,51 @@ test('las visitas de un archivo se validan', () => {
   assert.deepEqual(lista, [visita('ok', '2026-12-01T10:00:00.000Z', 'atendio', 'Ana', 'nota')]);
   assert.deepEqual(limpiarVisitas('nada'), []);
   assert.equal(visitasReales(normalizarLugar(casa())).length, 0);
+});
+
+test('cerrar la ronda: los pendientes del territorio pasan al historial', () => {
+  const pend = normalizarLugar(casa());
+  const atendida = agregarVisita(normalizarLugar(casa({ id: 'c2' })), visita('v1', '2026-12-05T10:00:00.000Z', 'atendio'));
+  const otroTerr = normalizarLugar(casa({ id: 'c3', territory: '13' }));
+  const baja = normalizarLugar({ ...casa({ id: 'c4' }), eliminado: true });
+  const sinHistorial = casa({ id: 'c5', tags: ['quiere-estudio'] });
+  const now = '2026-12-20T10:00:00.000Z';
+  const cambiados = cerrarRonda([pend, atendida, otroTerr, baja, sinHistorial], '12', 'Encargado', now);
+  assert.deepEqual(cambiados.map((p) => p.id), ['c1'], 'solo los "No en casa" pendientes y activos del territorio');
+  const c1 = cambiados[0];
+  assert.ok(rondaCerrada(c1));
+  assert.ok(!pendiente(c1));
+  assert.ok(!atendido(c1));
+  assert.deepEqual(c1.tags, []);
+  assert.equal(c1.updatedAt, now);
+  assert.deepEqual(ultimaVisita(c1), { id: `c1#ronda#${now}`, at: now, by: 'Encargado', result: 'ronda-cerrada', notes: '' });
+  assert.deepEqual(ultimaRonda([c1, atendida, otroTerr], '12'), { at: now, by: 'Encargado' });
+  assert.equal(ultimaRonda([c1], '13'), null);
+  assert.equal(cerrarRonda([c1], '12', 'Encargado', now).length, 0, 'cerrar otra vez no cambia nada');
+});
+
+test('después del cierre, una visita "No en casa" vuelve a dejar pendiente la casa con su historial', () => {
+  const c1 = cerrarRonda([normalizarLugar(casa())], '12', 'Encargado', '2026-12-20T10:00:00.000Z')[0];
+  const nueva = agregarVisita(c1, visita('n1', '2027-03-01T10:00:00.000Z'));
+  assert.ok(pendiente(nueva));
+  assert.deepEqual(nueva.tags, ['no-en-casa']);
+  assert.equal(nueva.visits.length, 3);
+  // Una visita hecha antes del cierre (en un celular que no sabía) no la reabre.
+  const vieja = combinarLugar(c1, agregarVisita(normalizarLugar(casa()), visita('x', '2026-12-19T10:00:00.000Z'))).record;
+  assert.ok(rondaCerrada(vieja));
+  assert.equal(vieja.visits.length, 3);
+});
+
+test('visitas del día: no cuentan el registro ni el cierre de ronda', () => {
+  const hoy = new Date(2026, 11, 14, 18, 0);
+  const temprano = new Date(2026, 11, 14, 0, 30).toISOString();
+  const ayer = new Date(2026, 11, 13, 23, 30).toISOString();
+  const p = normalizarLugar(casa({ createdAt: temprano }));
+  assert.equal(visitasDelDia(p, hoy).length, 0, 'el registro de hoy no es una visita');
+  const v = agregarVisita(p, visita('v1', ayer));
+  assert.equal(visitasDelDia(v, hoy).length, 0);
+  const v2 = agregarVisita(v, visita('v2', temprano, 'atendio'));
+  assert.deepEqual(visitasDelDia(v2, hoy).map((x) => x.id), ['v2']);
+  const r = cerrarRonda([agregarVisita(v, visita('v3', temprano))], '12', 'E', hoy)[0];
+  assert.deepEqual(visitasDelDia(r, hoy).map((x) => x.id), ['v3']);
 });

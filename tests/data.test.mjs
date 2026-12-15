@@ -67,7 +67,7 @@ test('el archivo v2 lleva el historial de visitas y las bajas', () => {
     { ...places[0], eliminado: true },
   ];
   const exported = buildExport({ places: conHistorial, tagsById, exportedBy: 'Luis', territory: '12' });
-  assert.equal(exported.version, 2);
+  assert.equal(exported.version, 3);
   const parsed = parseImport(JSON.stringify(exported));
   assert.deepEqual(parsed.places[0].visits.map((v) => [v.id, v.by, v.notes]), [
     ['p1#inicio', 'Ana', ''], ['v1', 'Luis', 'Perro bravo'],
@@ -85,7 +85,7 @@ test('el archivo v2 lleva el historial de visitas y las bajas', () => {
 });
 
 test('un archivo de la versión 1 se sigue leyendo; uno de una versión futura pide actualizar', () => {
-  assert.throws(() => parseImport(JSON.stringify({ app: 'ubicaciones-territorio', version: 3, places: [] })), /más nueva/);
+  assert.throws(() => parseImport(JSON.stringify({ app: 'ubicaciones-territorio', version: 4, places: [] })), /más nueva/);
   const v1 = { app: 'ubicaciones-territorio', version: 1, tags: [], places: [{ id: 'a', territory: '3', lat: 1, lng: 1 }] };
   assert.equal(parseImport(JSON.stringify(v1)).places.length, 1);
 });
@@ -240,4 +240,25 @@ test('el CSV tiene el estado y el historial de visitas, y no lleva las bajas', (
   assert.equal(col('Estado'), 'Atendió');
   assert.equal(col('Visitas'), '2');
   assert.match(col('Historial'), /Ana: No en casa \(registro\) \| .*Luis: Atendió \(La hija\)$/);
+});
+
+test('el cierre de ronda viaja en el archivo y se ve en el CSV', () => {
+  const p1 = {
+    ...places[1],
+    tags: [],
+    visits: [
+      { id: 'p1#inicio', at: '2026-12-07T10:00:00.000Z', by: 'Ana', result: 'no-en-casa', notes: '' },
+      { id: 'p1#ronda#2026-12-20T10:00:00.000Z', at: '2026-12-20T10:00:00.000Z', by: 'Encargado', result: 'ronda-cerrada', notes: '' },
+    ],
+  };
+  const parsed = parseImport(JSON.stringify(buildExport({ places: [p1], tagsById, exportedBy: 'Encargado' })));
+  assert.equal(parsed.places[0].visits[1].result, 'ronda-cerrada');
+  // Ana todavía tiene la casa pendiente: al importar, deja de estarlo.
+  const r = mergeImport({ existingPlaces: [places[1]], existingTags: tags, incoming: parsed });
+  assert.deepEqual(r.stats, { added: 0, updated: 1, unchanged: 0, visits: 1, removed: 0 });
+  assert.deepEqual(r.placesToPut[0].tags, ['borrada'], 'deja de ser "No en casa"');
+  const csv = buildCsv({ places: [p1], tags, tagsById, decimal: '.', sep: ',' });
+  const [header, row] = parseCsv(csv.slice(1), ',');
+  assert.equal(row[header.indexOf('Estado')], 'Ronda cerrada');
+  assert.match(row[header.indexOf('Historial')], /Encargado: Ronda cerrada$/);
 });

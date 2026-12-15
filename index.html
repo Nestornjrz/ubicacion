@@ -34,6 +34,18 @@
     </button>
   </header>
 
+  <!-- Modo de trabajo: cambia el estilo de toda la sección para que se sepa en qué modo se está -->
+  <div class="modo-bar" role="group" aria-label="Modo de trabajo">
+    <button class="modo-btn" type="button" data-modo="marcar" aria-pressed="true">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" fill="currentColor"/></svg>
+      Marcar casas
+    </button>
+    <button class="modo-btn" type="button" data-modo="visitar" aria-pressed="false">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 10.5L12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+      Visitar No en casa
+    </button>
+  </div>
+
   <nav class="tabs" role="tablist">
     <button class="tab" role="tab" data-view="list" aria-selected="true">Lista</button>
     <button class="tab" role="tab" data-view="map" aria-selected="false">Mapa</button>
@@ -42,13 +54,19 @@
 
   <div id="filterBar" class="filter-bar" role="toolbar" aria-label="Filtrar por etiqueta"></div>
 
+  <!-- Modo "Visitar": avance del día -->
+  <div id="visitBar" class="visit-bar" hidden>
+    <div class="visit-bar-text"><span id="visitBarText"></span><span id="visitBarSub" class="visit-bar-sub"></span></div>
+    <div class="visit-bar-track"><div id="visitBarFill" class="visit-bar-fill"></div></div>
+  </div>
+
   <main>
     <section id="view-list" class="view" aria-label="Lista de ubicaciones">
       <p id="listSummary" class="list-summary"></p>
       <ul id="placeList" class="place-list"></ul>
       <div id="emptyState" class="empty" hidden>
-        <p class="empty-title">Todavía no hay ubicaciones aquí</p>
-        <p>Toca <strong>Guardar ubicación</strong> cuando estés frente a la casa.</p>
+        <p id="emptyTitle" class="empty-title">Todavía no hay ubicaciones aquí</p>
+        <p id="emptyText">Toca <strong>Guardar ubicación</strong> cuando estés frente a la casa.</p>
       </div>
     </section>
 
@@ -110,6 +128,13 @@
       </div>
 
       <div class="card">
+        <h2>Ronda del territorio</h2>
+        <p class="muted">La cierra el encargado cuando el territorio se terminó de trabajar. Los «No en casa» que siguen pendientes pasan al historial y ya no aparecen para visitar. Si en la ronda nueva se vuelve a marcar la misma casa, su historial continúa.</p>
+        <p id="rondaInfo" class="muted small"></p>
+        <button id="cerrarRondaBtn" class="btn btn-outline" type="button">Cerrar la ronda</button>
+      </div>
+
+      <div class="card">
         <h2>Casas repetidas</h2>
         <p class="muted">Dos «No en casa» muy cerca pueden ser la misma casa marcada por dos hermanos. Revísalas y únelas para que quede un solo historial de visitas.</p>
         <button id="dupBtn" class="btn btn-outline" type="button">Revisar</button>
@@ -133,7 +158,7 @@
 
   <button id="addBtn" class="fab" type="button">
     <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" fill="currentColor"/></svg>
-    Guardar ubicación
+    <span class="fab-text">Guardar ubicación</span>
   </button>
   </div>
 
@@ -229,6 +254,12 @@
         <!-- El GPS empieza al abrir el formulario: mientras se elige la etiqueta ya va promediando -->
         <div id="gpsStatus" class="gps-status" aria-live="polite">Buscando señal GPS…</div>
 
+        <!-- Si se está frente a un "No en casa" pendiente: registrar la visita en vez de marcarlo otra vez -->
+        <div id="pendingNear" class="pending-near" hidden>
+          <span id="pendingNearText"></span>
+          <button id="pendingNearBtn" class="btn btn-small" type="button">Registrar visita</button>
+        </div>
+
         <!-- Paso 1: la etiqueta (obligatoria) -->
         <section id="placeStepTag" class="place-step">
           <p id="tagStepTitle" class="step-title">Elige la etiqueta</p>
@@ -268,6 +299,10 @@
       </header>
       <div class="sheet-body">
         <p id="visitPlace" class="visit-place"></p>
+        <div class="visit-links">
+          <a id="visitMapsLink" class="link-btn" href="#" target="_blank" rel="noopener">Cómo llegar</a>
+          <button id="visitEditBtn" class="link-btn" type="button">Editar la ubicación</button>
+        </div>
         <p class="step-title">¿Cómo te fue?</p>
         <div id="visitResults" class="visit-results">
           <button type="button" class="result-btn" data-result="no-en-casa" style="--res:#d98b00">Sigue no en casa</button>
