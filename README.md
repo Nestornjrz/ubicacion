@@ -22,6 +22,29 @@ Para marcar o desmarcar un territorio cedido, cambia la lista `CEDIDOS` en [js/t
 
 Cada tarjeta queda guardada en el celular la primera vez que se abre. Con **Descargar todas las tarjetas** se guardan las 41 de una vez (unos 4 MB) para verlas sin internet.
 
+## Visitas a los «No en casa»
+
+Cada «No en casa» guarda un historial de visitas. La primera visita es el propio registro.
+
+- **Registrar visita** (en la lista, en el globo del mapa o en «Visitas» al editar): se elige **Sigue no en casa**, **Atendió** o **Quiere estudio**, con un comentario opcional.
+  - **Sigue no en casa:** la casa sigue pendiente.
+  - **Atendió:** cierra el historial. La casa sale de la lista y se ve con el filtro **Atendidos**.
+  - **Quiere estudio:** cierra el historial y la casa pasa a la etiqueta «Quiere estudio».
+- Al guardar un «No en casa» a menos de 20 m de una casa ya marcada, la app pregunta **¿Es la misma casa?**
+  - **Sí:** se suma una visita a esa casa.
+  - **No:** se crea otro punto.
+- En **Ajustes → Casas repetidas** se revisan los pares de casas que están a menos de 20 m una de otra. Se pueden **unir** (queda la marcada primero, con todas las visitas) o marcar como **distintas**.
+- Las visitas nunca se modifican ni se borran: al combinar archivos se suman. Eliminar una ubicación o unir dos casas deja una marca (baja) que viaja en el archivo, para que también se quite en los otros celulares.
+
+### Circuito con el encargado de territorios
+
+1. Los publicadores marcan los «No en casa» y envían el **archivo** del territorio al encargado.
+2. El encargado importa los archivos: se combinan por id. Cada lugar lleva su número de territorio, así que los territorios no se mezclan. Importar dos veces el mismo archivo no duplica nada.
+3. El encargado revisa **Casas repetidas** y envía el archivo del territorio a quienes van a hacer las visitas.
+4. Ellos registran las visitas y devuelven el archivo al encargado, que lo vuelve a importar: se suman las visitas nuevas.
+
+El archivo siempre lleva el territorio completo, con las casas atendidas, el historial y las bajas, aunque haya un filtro elegido. El mensaje de WhatsApp sí respeta el filtro y no incluye las casas atendidas. Desde la versión 2 del archivo, todos deben tener la app actualizada: una app vieja no puede leer el archivo nuevo y pide actualizar.
+
 ## Publicar en GitHub Pages
 
 1. Sube el código a la rama `main` del repositorio.
@@ -41,7 +64,7 @@ Cada tarjeta queda guardada en el celular la primera vez que se abre. Con **Desc
 
 ## Analizar en Excel o Power BI
 
-En la app: **Ajustes → Exportar CSV**. Se genera `ubicaciones-AAAA-MM-DD.csv` con todos los territorios: una fila por lugar y una columna **Sí/No** por cada etiqueta. También trae dirección, observaciones, latitud, longitud, precisión, quién lo registró, fecha, enlace de Google Maps e ID.
+En la app: **Ajustes → Exportar CSV**. Se genera `ubicaciones-AAAA-MM-DD.csv` con todos los territorios: una fila por lugar y una columna **Sí/No** por cada etiqueta. También trae dirección, observaciones, estado de las visitas (Pendiente, Atendió, Quiere estudio), cantidad de visitas, fecha de la última, historial, latitud, longitud, precisión, quién lo registró, fecha, enlace de Google Maps e ID. Los lugares eliminados no aparecen.
 
 - Si el celular está en español con coma decimal, el archivo usa `;` entre columnas y coma decimal, que es lo que espera Excel en español.
 - **Power BI:** Obtener datos → **Texto/CSV**. Marca `Latitud` y `Longitud` con la categoría de datos Latitud/Longitud para usar el mapa.

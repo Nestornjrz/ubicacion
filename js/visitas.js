@@ -1,0 +1,214 @@
+// Historial de visitas de cada casa. Lógica pura: no depende del navegador.
+//
+// Cada lugar guarda `visits`: [{ id, at, by, result, notes }]. Las visitas no se modifican ni se
+// borran: al combinar archivos de distintos celulares se suman (por id), así no se pierde ninguna.
+// El estado de la casa sale de la última visita:
+// - 'no-en-casa'      → pendiente (hay que volver);
+// - 'atendio'         → cerrada;
+// - 'quiere-estudio'  → cerrada, y la casa pasa a "Quiere estudio".
+//
+// Un lugar dado de baja no se borra: queda marcado (`eliminado`, o `unidoA` si se unió con otra
+// casa repetida) para que la baja llegue también a los otros celulares al compartir.
+
+import { distanciaM } from './gps.js';
+
+export const NO_EN_CASA = 'no-en-casa';
+export const ATENDIO = 'atendio';
+export const QUIERE_ESTUDIO = 'quiere-estudio';
+export const RESULTADOS = [NO_EN_CASA, ATENDIO, QUIERE_ESTUDIO];
+export const MISMA_CASA_M = 20; // dos "No en casa" a menos de esto pueden ser la misma casa
+
+const MAX_VISITAS = 300;
+
+export function esInicio(v) {
+  return String(v.id).endsWith('#inicio');
+}
+
+// La primera visita sale del propio registro del lugar. Su id fijo evita que dos celulares
+// que pasan el mismo lugar a este formato creen dos primeras visitas distintas.
+function visitaInicial(p) {
+  return { id: `${p.id}#inicio`, at: p.createdAt, by: p.createdBy || '', result: NO_EN_CASA, notes: '' };
+}
+
+function ordenar(visits) {
+  return [...visits].sort((a, b) => String(a.at).localeCompare(String(b.at)) || String(a.id).localeCompare(String(b.id)));
+}
+
+export function activo(p) {
+  return !p.eliminado && !p.unidoA;
+}
+
+export function ultimaVisita(p) {
+  const v = p.visits || [];
+  return v.length ? v[v.length - 1] : null;
+}
+
+// null (sin historial), 'pendiente', 'atendio' o 'quiere-estudio'.
+export function estadoVisitas(p) {
+  const u = ultimaVisita(p);
+  if (!u) return null;
+  return u.result === NO_EN_CASA ? 'pendiente' : u.result;
+}
+
+// Atendida: ya no hay que volver. Se oculta de las listas salvo en el filtro "Atendidos".
+export function atendido(p) {
+  return estadoVisitas(p) === ATENDIO;
+}
+
+// Visitas registradas después de la primera (la del registro del lugar).
+export function visitasReales(p) {
+  return (p.visits || []).filter((v) => !esInicio(v));
+}
+
+// Deja el lugar coherente: ordena las visitas, crea la primera si es un "No en casa" sin historial
+// y ajusta las etiquetas según la última visita.
+export function normalizarLugar(p) {
+  const tags = new Set(p.tags || []);
+  let visits = Array.isArray(p.visits) ? p.visits : [];
+  if (!visits.length && tags.has(NO_EN_CASA) && activo(p)) visits = [visitaInicial(p)];
+  visits = ordenar(visits);
+  const u = visits[visits.length - 1];
+  if (u) {
+    if (u.result === NO_EN_CASA) tags.add(NO_EN_CASA);
+    else tags.delete(NO_EN_CASA);
+    if (u.result === QUIERE_ESTUDIO) tags.add(QUIERE_ESTUDIO);
+  }
+  return { ...p, visits, tags: [...tags] };
+}
+
+export function agregarVisita(p, visita, now = new Date()) {
+  return normalizarLugar({ ...p, visits: [...(p.visits || []), visita], updatedAt: new Date(now).toISOString() });
+}
+
+// Etiquetas que en el formulario no se pueden cambiar a mano porque las define el historial.
+// Con solo la primera visita todavía se puede corregir la etiqueta.
+export function etiquetasBloqueadas(p) {
+  if (!p || !visitasReales(p).length) return new Set();
+  const s = new Set([NO_EN_CASA]);
+  if (ultimaVisita(p)?.result === QUIERE_ESTUDIO) s.add(QUIERE_ESTUDIO);
+  return s;
+}
+
+function unirListas(a = [], b = []) {
+  const byId = new Map();
+  for (const v of [...a, ...b]) if (!byId.has(v.id)) byId.set(v.id, v);
+  return [...byId.values()];
+}
+
+// Combina dos versiones del mismo lugar (mismo id): los datos de la más reciente y las visitas
+// de las dos. La primera visita sigue a la versión más reciente (así se puede corregir una
+// etiqueta "No en casa" puesta por error). Las bajas no se deshacen.
+export function combinarLugar(actual, entrante) {
+  if (!actual) {
+    const record = normalizarLugar(entrante);
+    return { record, cambio: true, visitasNuevas: visitasReales(record).length };
+  }
+  const a = normalizarLugar(actual);
+  const e = normalizarLugar(entrante);
+  const masNuevo = String(e.updatedAt || '') > String(a.updatedAt || '');
+  const base = masNuevo ? e : a;
+  const inicio = base.visits.filter(esInicio);
+  const visits = [...inicio, ...unirListas(a.visits.filter((v) => !esInicio(v)), e.visits.filter((v) => !esInicio(v)))];
+  const record = normalizarLugar({
+    ...base,
+    visits: visits.slice(-MAX_VISITAS),
+    eliminado: !!(a.eliminado || e.eliminado),
+    unidoA: a.unidoA || e.unidoA || null,
+  });
+  // Solo cuentan las visitas registradas: la primera es el propio registro del lugar.
+  const antes = new Set(a.visits.map((v) => v.id));
+  const visitasNuevas = visitasReales(record).filter((v) => !antes.has(v.id)).length;
+  const bajaNueva = (record.eliminado && !a.eliminado) || (!!record.unidoA && !a.unidoA);
+  return { record, cambio: masNuevo || visitasNuevas > 0 || bajaNueva, visitasNuevas };
+}
+
+// Destino final de un lugar unido (por si se unió a otro que después también se unió).
+function destino(byId, p) {
+  let t = p;
+  for (let i = 0; i < 10 && t?.unidoA; i++) t = byId.get(t.unidoA);
+  return t && activo(t) ? t : null;
+}
+
+// Las visitas que quedaron en un lugar ya unido a otro (por ejemplo, registradas en un celular
+// que todavía no sabía de la unión) pasan a la casa con la que se unió.
+// Devuelve los lugares que cambiaron.
+export function resolverUniones(places) {
+  const byId = new Map(places.map((p) => [p.id, p]));
+  const cambiados = new Map();
+  for (const p of places) {
+    if (!p.unidoA || !(p.visits || []).length) continue;
+    const t = destino(byId, p);
+    if (!t) continue;
+    const nuevo = normalizarLugar({ ...t, visits: unirListas(t.visits, p.visits) });
+    const vacio = { ...p, visits: [] };
+    byId.set(t.id, nuevo);
+    byId.set(p.id, vacio);
+    cambiados.set(t.id, nuevo);
+    cambiados.set(p.id, vacio);
+  }
+  return [...cambiados.values()];
+}
+
+// Une una casa repetida (`otro`) con la principal: suma visitas, completa la dirección y las
+// observaciones, y deja a `otro` marcado como unido.
+export function unirLugares(principal, otro, now = new Date()) {
+  const at = new Date(now).toISOString();
+  const notes = [principal.notes, otro.notes].filter(Boolean);
+  const nuevo = normalizarLugar({
+    ...principal,
+    address: principal.address || otro.address || '',
+    notes: [...new Set(notes)].join('\n').slice(0, 1000),
+    tags: [...new Set([...(principal.tags || []), ...(otro.tags || [])])],
+    visits: unirListas(principal.visits, otro.visits),
+    updatedAt: at,
+  });
+  return { principal: nuevo, otro: { ...otro, visits: [], unidoA: principal.id, updatedAt: at } };
+}
+
+// Casas con historial de "No en casa" cerca de un punto, de la más cercana a la más lejana.
+export function cercanos(places, lat, lng, radio = MISMA_CASA_M) {
+  return places
+    .filter((p) => activo(p) && (p.visits || []).length)
+    .map((p) => ({ place: p, dist: distanciaM({ lat, lng }, p) }))
+    .filter((x) => x.dist <= radio)
+    .sort((a, b) => a.dist - b.dist);
+}
+
+export function claveParDuplicado(a, b) {
+  return [a, b].sort().join('|');
+}
+
+// Pares de casas con historial que están tan cerca que pueden ser la misma.
+// `ignorados`: claves de pares que alguien ya marcó como casas distintas.
+export function posiblesDuplicados(places, ignorados = new Set(), radio = MISMA_CASA_M) {
+  const lista = places.filter((p) => activo(p) && (p.visits || []).length)
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+  const pares = [];
+  for (let i = 0; i < lista.length; i++) {
+    for (let j = i + 1; j < lista.length; j++) {
+      const [a, b] = [lista[i], lista[j]];
+      if (a.territory !== b.territory || ignorados.has(claveParDuplicado(a.id, b.id))) continue;
+      const dist = distanciaM(a, b);
+      if (dist <= radio) pares.push({ a, b, dist });
+    }
+  }
+  return pares.sort((x, y) => x.dist - y.dist);
+}
+
+// Valida una visita que llega en un archivo. Devuelve null si no sirve.
+export function limpiarVisita(v) {
+  if (!v || typeof v !== 'object' || !v.id || !RESULTADOS.includes(v.result)) return null;
+  if (typeof v.at !== 'string' || Number.isNaN(Date.parse(v.at))) return null;
+  return {
+    id: String(v.id).slice(0, 80),
+    at: v.at,
+    by: String(v.by ?? '').trim().slice(0, 60),
+    result: v.result,
+    notes: String(v.notes ?? '').trim().slice(0, 500),
+  };
+}
+
+export function limpiarVisitas(list) {
+  if (!Array.isArray(list)) return [];
+  return list.map(limpiarVisita).filter(Boolean).slice(-MAX_VISITAS);
+}

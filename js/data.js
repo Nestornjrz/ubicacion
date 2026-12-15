@@ -1,8 +1,13 @@
 // Lógica pura de datos: etiquetas, formato para compartir, exportar e importar.
 // No depende del navegador, así que se puede probar con Node.
 
+import {
+  activo, combinarLugar, resolverUniones, limpiarVisitas, estadoVisitas, ultimaVisita, esInicio,
+} from './visitas.js';
+
 export const APP_ID = 'ubicaciones-territorio';
-export const EXPORT_VERSION = 1;
+// 2: cada lugar lleva su historial de visitas y las bajas (eliminado / unido a otra casa).
+export const EXPORT_VERSION = 2;
 
 export const FIXED_TAGS = [
   { id: 'no-en-casa', name: 'No en casa', color: '#d98b00', fixed: true },
@@ -103,6 +108,36 @@ export function fmtDateTime(value) {
   return `${fmtDate(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+
+// "mar 10/12 09:30": con el día de la semana se ve si conviene ir otro día u otra hora.
+export function fmtDiaHora(value) {
+  const d = new Date(value);
+  return `${DIAS[d.getDay()]} ${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export const RESULTADO_TEXTO = {
+  'no-en-casa': 'Sigue no en casa',
+  atendio: 'Atendió',
+  'quiere-estudio': 'Quiere estudio',
+};
+
+export function textoVisita(v) {
+  return esInicio(v) ? 'No en casa (registro)' : RESULTADO_TEXTO[v.result] || v.result;
+}
+
+// Resumen del historial en una línea: "Pendiente · 3 visitas · última mar 10/12 09:30 (Juan)".
+export function resumenVisitas(p) {
+  const estado = estadoVisitas(p);
+  if (!estado) return '';
+  const u = ultimaVisita(p);
+  const quien = u.by ? ` (${u.by})` : '';
+  if (estado === 'pendiente') {
+    return `Pendiente · ${plural(p.visits.length, 'visita', 'visitas')} · última ${fmtDiaHora(u.at)}${quien}`;
+  }
+  return `${RESULTADO_TEXTO[estado]} el ${fmtDiaHora(u.at)}${quien} · ${plural(p.visits.length, 'visita', 'visitas')}`;
+}
+
 export function fileDate(value = new Date()) {
   const d = new Date(value);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -137,10 +172,15 @@ export function buildShareText({ territory, places, tagsById, sharedBy, now = ne
   sorted.forEach((p, i) => {
     const names = placeTags(p, tagsById).map((t) => t.name);
     lines.push('');
-    lines.push(`*${i + 1}.* ${names.length ? names.join(', ') : 'Sin etiqueta'}`);
+    const estado = estadoVisitas(p);
+    lines.push(`*${i + 1}.* ${names.length ? names.join(', ') : (estado === 'atendio' ? 'Atendió' : 'Sin etiqueta')}`);
     if (p.address) lines.push(`📍 ${p.address}`);
     if (p.notes) lines.push(`📝 ${p.notes}`);
     lines.push(`👤 ${p.createdBy || 'Sin nombre'} · ${fmtDateTime(p.createdAt)}`);
+    if (estado) {
+      const u = ultimaVisita(p);
+      lines.push(`🕓 ${resumenVisitas(p)}${u.notes ? `: ${u.notes}` : ''}`);
+    }
     lines.push(mapsUrl(p.lat, p.lng));
   });
   return lines.join('\n');
@@ -178,19 +218,27 @@ export function buildCsv({ places, tags, tagsById, decimal = '.', sep = ',' }) {
 
   const header = [
     'Territorio', 'Etiquetas', ...tagCols.map((t) => t.name),
-    'Dirección', 'Observaciones', 'Latitud', 'Longitud', 'Precisión (m)', 'Ajustada a mano',
+    'Dirección', 'Observaciones', 'Estado', 'Visitas', 'Última visita', 'Historial',
+    'Latitud', 'Longitud', 'Precisión (m)', 'Ajustada a mano',
     'Registrado por', 'Fecha', 'Modificado', 'Google Maps', 'ID',
   ];
-  const sorted = [...places].sort((a, b) =>
+  const ESTADO = { pendiente: 'Pendiente', atendio: 'Atendió', 'quiere-estudio': 'Quiere estudio' };
+  const sorted = places.filter(activo).sort((a, b) =>
     compareTerritories(a.territory, b.territory) || String(a.createdAt).localeCompare(String(b.createdAt)));
   const rows = sorted.map((p) => {
     const ids = new Set((p.tags || []).filter((id) => tagsById.has(id)));
+    const visits = p.visits || [];
+    const u = ultimaVisita(p);
     return [
       text(p.territory),
       text(placeTags(p, tagsById).map((t) => t.name).join(', ')),
       ...tagCols.map((t) => yes(ids.has(t.id))),
       text(p.address),
       text(p.notes),
+      ESTADO[estadoVisitas(p)] || '',
+      visits.length || '',
+      u ? localDateTime(u.at) : '',
+      text(visits.map((v) => `${localDateTime(v.at)} ${v.by}: ${textoVisita(v)}${v.notes ? ` (${v.notes})` : ''}`).join(' | ')),
       num(p.lat, 6),
       num(p.lng, 6),
       p.manual ? '' : num(p.accuracy, 0),
@@ -231,6 +279,9 @@ export function buildExport({ places, tagsById, exportedBy, territory = null, al
       createdBy: p.createdBy || '',
       createdAt: p.createdAt,
       updatedAt: p.updatedAt || p.createdAt,
+      visits: p.visits || [],
+      eliminado: !!p.eliminado,
+      unidoA: p.unidoA || null,
     })),
   };
 }
@@ -282,13 +333,17 @@ export function parseImport(text) {
       createdBy: cleanText(p.createdBy, 60),
       createdAt,
       updatedAt: validIso(p.updatedAt) ? p.updatedAt : createdAt,
+      visits: limpiarVisitas(p.visits),
+      eliminado: !!p.eliminado,
+      unidoA: p.unidoA ? String(p.unidoA).slice(0, 64) : null,
     });
   }
   return { places, tags, invalid, exportedBy: cleanText(data.exportedBy, 60) };
 }
 
-// Une lo importado con lo que ya hay. Si un lugar ya existe (mismo id),
-// se queda la versión modificada más recientemente.
+// Une lo importado con lo que ya hay. Si un lugar ya existe (mismo id), se quedan los datos de
+// la versión modificada más recientemente y las visitas de las dos (ver js/visitas.js).
+// Cada lugar conserva su territorio: los territorios no se mezclan.
 export function mergeImport({ existingPlaces, existingTags, incoming, now = new Date() }) {
   const tagByName = new Map(existingTags.map((t) => [normName(t.name), t]));
   const incomingColor = new Map(incoming.tags.map((t) => [normName(t.name), t.color]));
@@ -318,21 +373,33 @@ export function mergeImport({ existingPlaces, existingTags, incoming, now = new 
   };
 
   const byId = new Map(existingPlaces.map((p) => [p.id, p]));
-  const placesToPut = [];
-  const stats = { added: 0, updated: 0, unchanged: 0 };
+  const changed = new Map();
+  const stats = { added: 0, updated: 0, unchanged: 0, visits: 0, removed: 0 };
 
   for (const p of incoming.places) {
     const current = byId.get(p.id);
-    if (current && String(p.updatedAt) <= String(current.updatedAt || '')) {
+    // Las etiquetas se resuelven solo si hacen falta, para no crear etiquetas que no se usan.
+    const withTags = () => ({ ...p, tags: [...new Set(p.tags.map(resolveTag).filter(Boolean))] });
+    const entrante = current && String(p.updatedAt) <= String(current.updatedAt || '')
+      ? { ...p, tags: current.tags || [] } // sus datos no ganan: solo aportan visitas y bajas
+      : withTags();
+    const { record, cambio, visitasNuevas } = combinarLugar(current, entrante);
+    if (!cambio) {
       stats.unchanged++;
       continue;
     }
-    const record = { ...p, tags: [...new Set(p.tags.map(resolveTag).filter(Boolean))] };
-    placesToPut.push(record);
-    byId.set(p.id, record);
-    if (current) stats.updated++;
-    else stats.added++;
+    changed.set(record.id, record);
+    byId.set(record.id, record);
+    if (!current) {
+      if (activo(record)) stats.added++;
+      continue;
+    }
+    if (activo(current) && !activo(record)) stats.removed++;
+    else stats.updated++;
+    stats.visits += visitasNuevas;
   }
 
-  return { placesToPut, tagsToPut, stats };
+  for (const r of resolverUniones([...byId.values()])) changed.set(r.id, r);
+
+  return { placesToPut: [...changed.values()], tagsToPut, stats };
 }

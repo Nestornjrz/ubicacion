@@ -110,6 +110,12 @@
       </div>
 
       <div class="card">
+        <h2>Casas repetidas</h2>
+        <p class="muted">Dos «No en casa» muy cerca pueden ser la misma casa marcada por dos hermanos. Revísalas y únelas para que quede un solo historial de visitas.</p>
+        <button id="dupBtn" class="btn btn-outline" type="button">Revisar</button>
+      </div>
+
+      <div class="card">
         <h2>Territorio actual</h2>
         <p class="muted">Cuando ya entregaste la información, puedes borrar el territorio de este celular.</p>
         <button id="deleteTerritoryBtn" class="btn btn-danger" type="button">Borrar territorio</button>
@@ -214,6 +220,11 @@
           <span id="formTagSummary" class="tags"></span>
           <button id="changeTagsBtn" class="link-btn" type="button">Cambiar</button>
         </div>
+        <!-- Al editar una casa con historial de visitas -->
+        <div id="placeVisitsRow" class="tag-summary visits-summary" hidden>
+          <span id="placeVisitsText"></span>
+          <button id="placeVisitsBtn" class="link-btn" type="button">Visitas</button>
+        </div>
 
         <!-- El GPS empieza al abrir el formulario: mientras se elige la etiqueta ya va promediando -->
         <div id="gpsStatus" class="gps-status" aria-live="polite">Buscando señal GPS…</div>
@@ -222,6 +233,7 @@
         <section id="placeStepTag" class="place-step">
           <p id="tagStepTitle" class="step-title">Elige la etiqueta</p>
           <div id="formTags" class="tag-picker"></div>
+          <p id="tagLockHint" class="muted small" hidden>«No en casa» cambia con «Registrar visita».</p>
           <button id="addTagFormBtn" class="tag-pick tag-pick-add" type="button">+ Nueva etiqueta</button>
         </section>
 
@@ -245,6 +257,59 @@
         <button id="savePlaceBtn" class="btn btn-wide" type="submit">Guardar</button>
       </footer>
     </form>
+  </dialog>
+
+  <!-- Registrar una visita a un "No en casa" -->
+  <dialog id="visitDialog" class="sheet">
+    <form id="visitForm" method="dialog">
+      <header class="sheet-head">
+        <h2 id="visitTitle">Registrar visita</h2>
+        <button class="icon-btn" type="button" data-close aria-label="Cerrar">✕</button>
+      </header>
+      <div class="sheet-body">
+        <p id="visitPlace" class="visit-place"></p>
+        <p class="step-title">¿Cómo te fue?</p>
+        <div id="visitResults" class="visit-results">
+          <button type="button" class="result-btn" data-result="no-en-casa" style="--res:#d98b00">Sigue no en casa</button>
+          <button type="button" class="result-btn" data-result="atendio" style="--res:#546e7a">Atendió</button>
+          <button type="button" class="result-btn" data-result="quiere-estudio" style="--res:#2e7d32">Quiere estudio</button>
+        </div>
+        <label class="field">
+          <span>Comentario</span>
+          <textarea id="visitNotes" rows="2" maxlength="500" placeholder="Ej.: Atendió la hija, volver el sábado"></textarea>
+        </label>
+        <p id="visitHint" class="muted small"></p>
+        <p class="step-title">Historial</p>
+        <ol id="visitHistory" class="visit-history"></ol>
+      </div>
+      <footer class="sheet-foot">
+        <button id="saveVisitBtn" class="btn btn-wide" type="submit" disabled>Elige cómo te fue</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- ¿Es la misma casa? -->
+  <dialog id="sameHouseDialog" class="sheet small-sheet">
+    <div class="sheet-head"><h2>¿Es la misma casa?</h2></div>
+    <div class="sheet-body">
+      <p id="sameHouseText"></p>
+      <p class="muted small">Si es la misma, se suma esta visita a su historial en vez de crear otro punto.</p>
+    </div>
+    <footer class="sheet-foot sheet-foot-col">
+      <button id="sameHouseYes" class="btn btn-wide" type="button">Sí, es la misma: sumar la visita</button>
+      <button id="sameHouseNo" class="btn btn-outline btn-wide" type="button">No, es otra casa</button>
+    </footer>
+  </dialog>
+
+  <!-- Casas repetidas -->
+  <dialog id="dupDialog" class="sheet">
+    <div class="sheet-head">
+      <h2 id="dupTitle">Casas repetidas</h2>
+      <button class="icon-btn" type="button" data-close aria-label="Cerrar">✕</button>
+    </div>
+    <div class="sheet-body">
+      <ul id="dupList" class="dup-list"></ul>
+    </div>
   </dialog>
 
   <!-- Elegir territorio -->
@@ -318,7 +383,7 @@
       <a id="shareWhatsapp" class="btn btn-whatsapp btn-wide" href="#" target="_blank" rel="noopener">Enviar mensaje por WhatsApp</a>
       <p class="muted small">Un mensaje fácil de leer, con un enlace de Google Maps por cada lugar.</p>
       <button id="shareFileBtn" class="btn btn-outline btn-wide" type="button">Enviar archivo</button>
-      <p class="muted small">Para que otro hermano lo pase a su app y vea los puntos en su mapa. En Android: mantener presionado el archivo → Compartir → Territorio.</p>
+      <p class="muted small">Lleva el territorio completo, con el historial de visitas, para combinarlo en otra app (por ejemplo, la del encargado de territorios). En Android: mantener presionado el archivo → Compartir → Territorio.</p>
       <button id="shareOtherBtn" class="btn btn-outline btn-wide" type="button">Otras apps o copiar texto</button>
       <details class="preview">
         <summary>Ver el mensaje</summary>

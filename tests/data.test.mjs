@@ -49,7 +49,45 @@ test('exportar e importar conserva los datos y las etiquetas por nombre', () => 
   const { placesToPut, tagsToPut, stats } = mergeImport({ existingPlaces: [], existingTags: otherTags, incoming: parsed });
   assert.equal(tagsToPut.length, 0, 'reutiliza la etiqueta existente sin importar mayúsculas');
   assert.deepEqual(placesToPut.find((p) => p.id === 'p2').tags, ['quiere-estudio', 'x9']);
-  assert.deepEqual(stats, { added: 2, updated: 0, unchanged: 0 });
+  assert.deepEqual(stats, { added: 2, updated: 0, unchanged: 0, visits: 0, removed: 0 });
+  // El "No en casa" recibe su primera visita (el propio registro).
+  assert.deepEqual(placesToPut.find((p) => p.id === 'p1').visits.map((v) => v.id), ['p1#inicio']);
+  assert.deepEqual(placesToPut.find((p) => p.id === 'p2').visits, []);
+});
+
+test('el archivo v2 lleva el historial de visitas y las bajas', () => {
+  const conHistorial = [
+    {
+      ...places[1],
+      visits: [
+        { id: 'p1#inicio', at: places[1].createdAt, by: 'Ana', result: 'no-en-casa', notes: '' },
+        { id: 'v1', at: '2026-12-09T15:00:00.000Z', by: 'Luis', result: 'no-en-casa', notes: 'Perro bravo' },
+      ],
+    },
+    { ...places[0], eliminado: true },
+  ];
+  const exported = buildExport({ places: conHistorial, tagsById, exportedBy: 'Luis', territory: '12' });
+  assert.equal(exported.version, 2);
+  const parsed = parseImport(JSON.stringify(exported));
+  assert.deepEqual(parsed.places[0].visits.map((v) => [v.id, v.by, v.notes]), [
+    ['p1#inicio', 'Ana', ''], ['v1', 'Luis', 'Perro bravo'],
+  ]);
+  assert.equal(parsed.places[1].eliminado, true);
+
+  // Importarlo en el celular de Ana, que tiene p1 sin visitas y p2 activo.
+  const r = mergeImport({ existingPlaces: places, existingTags: tags, incoming: parsed });
+  assert.deepEqual(r.stats, { added: 0, updated: 1, unchanged: 0, visits: 1, removed: 1 });
+  // Importarlo dos veces no cambia nada.
+  const despues = places.map((p) => r.placesToPut.find((x) => x.id === p.id) || p);
+  const otra = mergeImport({ existingPlaces: despues, existingTags: tags, incoming: parsed });
+  assert.deepEqual(otra.stats, { added: 0, updated: 0, unchanged: 2, visits: 0, removed: 0 });
+  assert.equal(otra.placesToPut.length, 0);
+});
+
+test('un archivo de la versión 1 se sigue leyendo; uno de una versión futura pide actualizar', () => {
+  assert.throws(() => parseImport(JSON.stringify({ app: 'ubicaciones-territorio', version: 3, places: [] })), /más nueva/);
+  const v1 = { app: 'ubicaciones-territorio', version: 1, tags: [], places: [{ id: 'a', territory: '3', lat: 1, lng: 1 }] };
+  assert.equal(parseImport(JSON.stringify(v1)).places.length, 1);
 });
 
 test('importar crea etiquetas nuevas y respeta la versión más reciente', () => {
@@ -60,7 +98,7 @@ test('importar crea etiquetas nuevas y respeta la versión más reciente', () =>
     { ...places[1], notes: 'versión local vieja', updatedAt: '2026-12-01T00:00:00.000Z', tags: [] },
   ];
   const { placesToPut, tagsToPut, stats } = mergeImport({ existingPlaces: existing, existingTags: FIXED_TAGS, incoming: parsed });
-  assert.deepEqual(stats, { added: 0, updated: 1, unchanged: 1 });
+  assert.deepEqual(stats, { added: 0, updated: 1, unchanged: 1, visits: 0, removed: 0 });
   assert.equal(placesToPut.length, 1);
   assert.equal(placesToPut[0].id, 'p1');
   assert.equal(tagsToPut.length, 0, 'p2 no se actualizó, así que no hace falta crear Revisita');
@@ -184,4 +222,22 @@ test('el CSV tiene una fila por lugar y una columna Sí/No por etiqueta', () => 
   assert.equal(col(p3, 'Dirección'), 'Calle "A"; casa 2', 'comillas y ; quedan dentro de la celda');
   assert.equal(col(p3, 'Observaciones'), "'=SUMA(1)\nsegunda línea", 'no se interpreta como fórmula');
   assert.equal(col(p3, 'Ajustada a mano'), 'No');
+});
+
+test('el CSV tiene el estado y el historial de visitas, y no lleva las bajas', () => {
+  const p1 = {
+    ...places[1],
+    visits: [
+      { id: 'p1#inicio', at: '2026-12-07T10:00:00.000Z', by: 'Ana', result: 'no-en-casa', notes: '' },
+      { id: 'v1', at: '2026-12-09T15:00:00.000Z', by: 'Luis', result: 'atendio', notes: 'La hija' },
+    ],
+  };
+  const baja = { ...places[0], id: 'p9', eliminado: true };
+  const csv = buildCsv({ places: [p1, baja], tags, tagsById, decimal: '.', sep: ',' });
+  const [header, ...data] = parseCsv(csv.slice(1), ',');
+  assert.equal(data.length, 1);
+  const col = (name) => data[0][header.indexOf(name)];
+  assert.equal(col('Estado'), 'Atendió');
+  assert.equal(col('Visitas'), '2');
+  assert.match(col('Historial'), /Ana: No en casa \(registro\) \| .*Luis: Atendió \(La hija\)$/);
 });
