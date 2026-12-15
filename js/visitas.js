@@ -19,6 +19,7 @@ export const NO_EN_CASA = 'no-en-casa';
 export const ATENDIO = 'atendio';
 export const QUIERE_ESTUDIO = 'quiere-estudio';
 export const RONDA_CERRADA = 'ronda-cerrada';
+export const NO_ATIENDE = 'no-atiende'; // etiqueta fija
 export const RESULTADOS = [NO_EN_CASA, ATENDIO, QUIERE_ESTUDIO, RONDA_CERRADA];
 export const MISMA_CASA_M = 20; // dos "No en casa" a menos de esto pueden ser la misma casa
 
@@ -68,7 +69,7 @@ export function rondaCerrada(p) {
   return estadoVisitas(p) === RONDA_CERRADA;
 }
 
-function mismoDia(a, b) {
+export function mismoDia(a, b) {
   const x = new Date(a);
   const y = new Date(b);
   return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate();
@@ -211,13 +212,64 @@ export function unirLugares(principal, otro, now = new Date()) {
   return { principal: nuevo, otro: { ...otro, visits: [], unidoA: principal.id, updatedAt: at } };
 }
 
-// Casas con historial de "No en casa" cerca de un punto, de la más cercana a la más lejana.
-export function cercanos(places, lat, lng, radio = MISMA_CASA_M) {
+// Casas registradas cerca de un punto, de la más cercana a la más lejana.
+export function lugaresCerca(places, lat, lng, radio = MISMA_CASA_M) {
   return places
-    .filter((p) => activo(p) && (p.visits || []).length)
+    .filter(activo)
     .map((p) => ({ place: p, dist: distanciaM({ lat, lng }, p) }))
     .filter((x) => x.dist <= radio)
     .sort((a, b) => a.dist - b.dist);
+}
+
+// Solo las que tienen historial de visitas.
+export function cercanos(places, lat, lng, radio = MISMA_CASA_M) {
+  return lugaresCerca(places.filter((p) => (p.visits || []).length), lat, lng, radio);
+}
+
+// Al registrar una casa que ya estaba, la etiqueta elegida se anota como resultado de una visita:
+// "No en casa" → sigue no en casa; "Quiere estudio" → quiere estudio; "No atiende" → atendió.
+// Con otras etiquetas no hay visita: solo se suman a la casa.
+export function resultadoDeEtiquetas(tags) {
+  const t = new Set(tags);
+  if (t.has(QUIERE_ESTUDIO)) return QUIERE_ESTUDIO;
+  if (t.has(NO_EN_CASA)) return NO_EN_CASA;
+  if (t.has(NO_ATIENDE)) return ATENDIO;
+  return null;
+}
+
+// Anota en una casa ya registrada lo que se iba a registrar como casa nueva.
+export function anotarEnCasa(p, { tags, by = '', notes = '', address = '', visitaId, now = new Date() }) {
+  const at = new Date(now).toISOString();
+  const result = resultadoDeEtiquetas(tags);
+  // "No en casa" y "Quiere estudio" las define el historial; las demás etiquetas se suman.
+  const otras = [...tags].filter((t) => t !== NO_EN_CASA && t !== QUIERE_ESTUDIO);
+  const r = {
+    ...p,
+    tags: [...new Set([...(p.tags || []), ...otras])],
+    address: p.address || address,
+    updatedAt: at,
+  };
+  if (result) {
+    r.visits = [...(p.visits || []), { id: visitaId, at, by, result, notes: String(notes).slice(0, 500) }];
+  } else if (notes) {
+    r.notes = [p.notes, notes].filter(Boolean).join('\n').slice(0, 1000);
+  }
+  return normalizarLugar(r);
+}
+
+// Lo que una persona hizo en el día: casas que registró y visitas que anotó. Lo más reciente primero.
+export function actividadDelDia(places, by, now = new Date()) {
+  const quien = String(by || '').trim();
+  const items = [];
+  for (const p of places) {
+    if (!activo(p)) continue;
+    const registrada = String(p.createdBy || '').trim() === quien && mismoDia(p.createdAt, now);
+    const visitas = visitasDelDia(p, now).filter((v) => String(v.by || '').trim() === quien);
+    if (!registrada && !visitas.length) continue;
+    const ultima = [registrada ? p.createdAt : '', ...visitas.map((v) => v.at)].sort().at(-1);
+    items.push({ place: p, registrada, visitas, ultima });
+  }
+  return items.sort((a, b) => String(b.ultima).localeCompare(String(a.ultima)));
 }
 
 export function claveParDuplicado(a, b) {

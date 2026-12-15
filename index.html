@@ -36,9 +36,9 @@
 
   <!-- Modo de trabajo: cambia el estilo de toda la sección para que se sepa en qué modo se está -->
   <div class="modo-bar" role="group" aria-label="Modo de trabajo">
-    <button class="modo-btn" type="button" data-modo="marcar" aria-pressed="true">
+    <button class="modo-btn" type="button" data-modo="recorrer" aria-pressed="true">
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" fill="currentColor"/></svg>
-      Marcar casas
+      Recorrer territorio
     </button>
     <button class="modo-btn" type="button" data-modo="visitar" aria-pressed="false">
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 10.5L12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
@@ -51,6 +51,12 @@
     <button class="tab" role="tab" data-view="map" aria-selected="false">Mapa</button>
     <button class="tab" role="tab" data-view="settings" aria-selected="false">Ajustes</button>
   </nav>
+
+  <!-- Modo "Recorrer territorio": lo registrado hoy, o todo el territorio -->
+  <div id="hoyBar" class="hoy-bar" hidden>
+    <div class="hoy-bar-text"><span id="hoyBarText"></span><span id="hoyBarSub" class="hoy-bar-sub"></span></div>
+    <button id="verTodoBtn" class="link-btn" type="button">Ver todo el territorio</button>
+  </div>
 
   <div id="filterBar" class="filter-bar" role="toolbar" aria-label="Filtrar por etiqueta"></div>
 
@@ -254,12 +260,6 @@
         <!-- El GPS empieza al abrir el formulario: mientras se elige la etiqueta ya va promediando -->
         <div id="gpsStatus" class="gps-status" aria-live="polite">Buscando señal GPS…</div>
 
-        <!-- Si se está frente a un "No en casa" pendiente: registrar la visita en vez de marcarlo otra vez -->
-        <div id="pendingNear" class="pending-near" hidden>
-          <span id="pendingNearText"></span>
-          <button id="pendingNearBtn" class="btn btn-small" type="button">Registrar visita</button>
-        </div>
-
         <!-- Paso 1: la etiqueta (obligatoria) -->
         <section id="placeStepTag" class="place-step">
           <p id="tagStepTitle" class="step-title">Elige la etiqueta</p>
@@ -323,16 +323,15 @@
     </form>
   </dialog>
 
-  <!-- ¿Es la misma casa? -->
+  <!-- Al guardar una casa nueva cerca de una ya registrada -->
   <dialog id="sameHouseDialog" class="sheet small-sheet">
-    <div class="sheet-head"><h2>¿Es la misma casa?</h2></div>
+    <div class="sheet-head"><h2>Esta casa ya está registrada</h2></div>
     <div class="sheet-body">
-      <p id="sameHouseText"></p>
-      <p class="muted small">Si es la misma, se suma esta visita a su historial en vez de crear otro punto.</p>
+      <p id="sameHouseIntro" class="muted small"></p>
+      <ul id="sameHouseList" class="same-list"></ul>
     </div>
     <footer class="sheet-foot sheet-foot-col">
-      <button id="sameHouseYes" class="btn btn-wide" type="button">Sí, es la misma: sumar la visita</button>
-      <button id="sameHouseNo" class="btn btn-outline btn-wide" type="button">No, es otra casa</button>
+      <button id="sameHouseNo" class="btn btn-outline btn-wide" type="button">Es otra casa: guardar nueva</button>
     </footer>
   </dialog>
 

@@ -7,8 +7,9 @@ import {
 } from './data.js';
 import {
   NO_EN_CASA, ATENDIO, QUIERE_ESTUDIO, MISMA_CASA_M, activo, atendido, estadoVisitas, ultimaVisita,
-  normalizarLugar, agregarVisita, etiquetasBloqueadas, visitasReales, cercanos, posiblesDuplicados,
+  normalizarLugar, agregarVisita, etiquetasBloqueadas, visitasReales, posiblesDuplicados,
   unirLugares, claveParDuplicado, pendiente, rondaCerrada, visitasDelDia, cerrarRonda, ultimaRonda,
+  lugaresCerca, anotarEnCasa, actividadDelDia, resultadoDeEtiquetas,
 } from './visitas.js';
 import { fondoMapa, pinIcon, placeMarker, locateControl, perimetrosLayer, perimetroBounds } from './map.js';
 import { revisarPunto } from './perimetros.js';
@@ -37,9 +38,10 @@ const state = {
   territory: localStorage.getItem('territory') || '',
   filter: 'all',
   view: 'list',
-  // "marcar": se recorre el territorio y se guardan las casas.
+  // "recorrer": se recorre el territorio y se registran las casas. Se ve lo registrado hoy.
   // "visitar": se sale a visitar los "No en casa" pendientes.
-  modo: localStorage.getItem('modo') === 'visitar' ? 'visitar' : 'marcar',
+  modo: localStorage.getItem('modo') === 'visitar' ? 'visitar' : 'recorrer',
+  verTodo: false, // en "recorrer": todo el territorio en vez de lo de hoy
   yo: null, // última posición del GPS en el modo "Visitar", para ordenar por cercanía
 };
 
@@ -123,16 +125,26 @@ function cerrado(p) {
   return atendido(p) || rondaCerrada(p);
 }
 
-// Las casas atendidas ya no hay que visitarlas: solo se ven con el filtro "Atendidos".
-// Las de una ronda cerrada son historial: solo se ven con el filtro "Ronda cerrada".
+// Una casa con el historial cerrado y sin etiquetas ya no dice nada útil en la lista:
+// se ve solo con el filtro "Atendidos" o "Ronda cerrada". Si le queda una etiqueta
+// (por ejemplo "No atiende"), se sigue viendo.
+function oculto(p) {
+  return cerrado(p) && !placeTags(p, state.tagsById).length;
+}
+
+// "Ver todo el territorio" (modo "Recorrer territorio"), con el filtro elegido.
 function visiblePlaces() {
   const list = territoryPlaces();
   if (state.filter === FILTER_ATENDIDOS) return list.filter(atendido);
   if (state.filter === FILTER_RONDA) return list.filter(rondaCerrada);
-  const abiertos = list.filter((p) => !cerrado(p));
-  if (state.filter === 'all') return abiertos;
-  if (state.filter === FILTER_NONE) return abiertos.filter((p) => !placeTags(p, state.tagsById).length);
-  return abiertos.filter((p) => (p.tags || []).includes(state.filter));
+  if (state.filter === 'all') return list.filter((p) => !oculto(p));
+  if (state.filter === FILTER_NONE) return list.filter((p) => !oculto(p) && !placeTags(p, state.tagsById).length);
+  return list.filter((p) => (p.tags || []).includes(state.filter));
+}
+
+// Modo "Recorrer territorio": lo que registraste hoy (casas nuevas y visitas a casas que ya estaban).
+function hoyDeRecorrido() {
+  return actividadDelDia(territoryPlaces(), state.name);
 }
 
 // Modo "Visitar": los "No en casa" pendientes (los más cercanos primero) y las casas ya visitadas hoy.
@@ -172,6 +184,7 @@ async function putPlaces(records) {
 function setTerritory(t) {
   state.territory = t;
   state.filter = 'all';
+  state.verTodo = false;
   localStorage.setItem('territory', t);
   mapNeedsFit = true;
   render();
@@ -198,6 +211,7 @@ function render() {
   $('#territoryLabel').textContent = state.territory || '—';
   renderFilters();
   renderVisitBar();
+  renderHoyBar();
   renderList();
   if (mainMap) renderMapMarkers();
   renderSettings();
@@ -210,14 +224,14 @@ function tagChip(tag, extra = '') {
 function renderFilters() {
   const bar = $('#filterBar');
   const all = territoryPlaces();
-  const list = all.filter((p) => !cerrado(p));
+  const list = all.filter((p) => !oculto(p));
   const atendidos = all.filter(atendido).length;
   const rondas = all.filter(rondaCerrada).length;
   const counts = new Map();
   let none = 0;
-  for (const p of list) {
+  for (const p of all) {
     const tags = placeTags(p, state.tagsById);
-    if (!tags.length) none++;
+    if (!tags.length && !oculto(p)) none++;
     for (const t of tags) counts.set(t.id, (counts.get(t.id) || 0) + 1);
   }
   const especiales = ['all', FILTER_NONE, FILTER_ATENDIDOS, FILTER_RONDA];
@@ -261,8 +275,7 @@ function visitsLineHtml(p) {
 }
 
 function placeColor(p) {
-  if (cerrado(p)) return ATENDIDO_COLOR;
-  return (primaryTag(p, state.tagsById) || { color: NO_TAG_COLOR }).color;
+  return (primaryTag(p, state.tagsById) || { color: cerrado(p) ? ATENDIDO_COLOR : NO_TAG_COLOR }).color;
 }
 
 // Etiqueta gris para una casa con el historial cerrado que ya no lleva etiquetas.
@@ -297,9 +310,43 @@ function setEmpty(title, html) {
   $('#emptyText').innerHTML = html;
 }
 
+function fmtHora(value) {
+  return new Date(value).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
+}
+
+// Modo "Recorrer territorio": arriba, el resumen de hoy y el enlace a todo el territorio (o de vuelta).
+function renderHoyBar() {
+  if (state.modo !== 'recorrer') return;
+  if (state.verTodo) {
+    $('#hoyBarText').innerHTML = '<b>Todo el territorio</b>';
+    $('#hoyBarSub').textContent = plural(territoryPlaces().length, 'lugar', 'lugares');
+    $('#verTodoBtn').textContent = 'Volver a hoy';
+    return;
+  }
+  const hoy = hoyDeRecorrido();
+  const counts = new Map();
+  for (const { place } of hoy) for (const t of placeTags(place, state.tagsById)) counts.set(t.id, (counts.get(t.id) || 0) + 1);
+  $('#hoyBarText').innerHTML = `Hoy: <b>${hoy.length}</b> ${hoy.length === 1 ? 'casa' : 'casas'}`;
+  $('#hoyBarSub').textContent = state.tags.filter((t) => counts.has(t.id)).map((t) => `${t.name} ${counts.get(t.id)}`).join(' · ');
+  $('#verTodoBtn').textContent = 'Ver todo el territorio';
+}
+
+function setVerTodo(verTodo) {
+  state.verTodo = verTodo;
+  state.filter = 'all';
+  mapNeedsFit = true;
+  updateBars();
+  render();
+  $('#view-list').scrollTop = 0;
+}
+
 function renderList() {
   if (state.modo === 'visitar') {
     renderVisitList();
+    return;
+  }
+  if (!state.verTodo) {
+    renderHoyList();
     return;
   }
   const places = visiblePlaces().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
@@ -319,7 +366,28 @@ function renderList() {
           <div class="place-meta">${esc(p.createdBy || 'Sin nombre')} · ${fmtDateTime(p.createdAt)}${accuracyText(p)}</div>
         </button>
         ${placeSideHtml(p)}
-        ${pendiente(p) ? `<button type="button" class="place-visit-btn" data-visit="${esc(p.id)}">+ Registrar visita</button>` : ''}
+      </li>`).join('');
+}
+
+// Lo registrado hoy, lo último primero. Sin historial ni botones de visita: solo lo de hoy.
+function renderHoyList() {
+  const hoy = hoyDeRecorrido();
+  $('#emptyState').hidden = hoy.length > 0;
+  setEmpty('Hoy todavía no registraste casas',
+    'Toca <strong>Guardar ubicación</strong> cuando estés frente a la casa. Lo que registres hoy aparece aquí.');
+  $('#listSummary').textContent = hoy.length ? 'Lo último primero.' : '';
+  $('#placeList').innerHTML = hoy.map(({ place: p, registrada, visitas }) => `
+      <li class="place" style="--tag:${esc(placeColor(p))}">
+        <button type="button" class="place-main" data-edit="${esc(p.id)}">
+          <div class="tags">${tagsHtml(p)}${registrada ? '' : '<span class="tag tag-ya">Ya estaba registrada</span>'}</div>
+          <div class="place-address">${p.address ? esc(p.address) : '<span class="muted">Sin dirección</span>'}</div>
+          ${p.notes ? `<div class="place-notes">${esc(p.notes)}</div>` : ''}
+          ${registrada ? '' : visitsLineHtml(p)}
+          <div class="place-meta">${registrada
+            ? `Registrada a las ${fmtHora(p.createdAt)}${accuracyText(p)}`
+            : `Visita anotada a las ${fmtHora(visitas.at(-1).at)}`}</div>
+        </button>
+        ${placeSideHtml(p)}
       </li>`).join('');
 }
 
@@ -406,12 +474,14 @@ function switchView(view) {
 function updateBars() {
   const visitar = state.modo === 'visitar';
   const ajustes = state.view === 'settings';
-  $('#filterBar').hidden = ajustes || visitar;
+  $('#hoyBar').hidden = ajustes || visitar;
+  $('#hoyBar').classList.toggle('hoy-bar-todo', state.verTodo);
+  $('#filterBar').hidden = ajustes || visitar || !state.verTodo;
   $('#visitBar').hidden = ajustes || !visitar;
   $('#addBtn').hidden = ajustes;
 }
 
-/* ---------- Modo de trabajo: Marcar / Visitar ---------- */
+/* ---------- Modo de trabajo: Recorrer / Visitar ---------- */
 
 // El modo cambia el estilo de toda la sección "No en casa" (colores, barra de arriba, botón de
 // guardar) para que no haya dudas de en qué modo se está.
@@ -433,6 +503,7 @@ function setModo(modo) {
   state.modo = modo;
   localStorage.setItem('modo', modo);
   state.filter = 'all';
+  state.verTodo = false;
   mapNeedsFit = true;
   applyModo();
   render();
@@ -440,7 +511,7 @@ function setModo(modo) {
   $('#view-list').scrollTop = 0;
   toast(modo === 'visitar'
     ? 'Modo Visitar: los «No en casa» pendientes, de la más cercana a la más lejana'
-    : 'Modo Marcar: para guardar las casas mientras recorres el territorio');
+    : 'Modo Recorrer territorio: registra las casas mientras recorres; abajo ves lo de hoy');
 }
 
 // Color de la barra del celular (Android), igual al de la barra de arriba.
@@ -498,10 +569,6 @@ function showMap() {
         const place = placeById(ev.currentTarget.dataset.edit);
         if (place) openPlaceDialog(place);
       });
-      node?.querySelector('[data-visit]')?.addEventListener('click', (ev) => {
-        mainMap.closePopup();
-        openVisitDialog(ev.currentTarget.dataset.visit);
-      });
     });
   }
   requestAnimationFrame(() => {
@@ -523,7 +590,8 @@ function renderMapMarkers() {
   const visitar = state.modo === 'visitar';
   const lv = visitar ? listaVisitar() : null;
   const hechas = new Set(lv ? lv.visitadasHoy.map((p) => p.id) : []);
-  const places = visitar ? [...lv.visitadasHoy, ...lv.porVisitar] : visiblePlaces();
+  const places = visitar ? [...lv.visitadasHoy, ...lv.porVisitar]
+    : state.verTodo ? visiblePlaces() : hoyDeRecorrido().map((x) => x.place);
   for (const p of places) {
     const m = placeMarker(p.lat, p.lng, hechas.has(p.id) ? HECHA_COLOR : placeColor(p));
     if (visitar) m.on('click', () => openVisitDialog(p.id));
@@ -546,7 +614,6 @@ function renderMapMarkers() {
 }
 
 function popupHtml(p) {
-  const porVisitar = pendiente(p);
   return `
     <div class="popup">
       <div class="tags">${tagsHtml(p)}</div>
@@ -555,8 +622,7 @@ function popupHtml(p) {
       ${visitsLineHtml(p)}
       <p class="muted small">${esc(p.createdBy || 'Sin nombre')} · ${fmtDateTime(p.createdAt)}</p>
       <div class="popup-actions">
-        ${porVisitar ? `<button type="button" class="btn btn-small" data-visit="${esc(p.id)}">+ Visita</button>` : ''}
-        <button type="button" class="btn btn-small ${porVisitar ? 'btn-outline' : ''}" data-edit="${esc(p.id)}">Editar</button>
+        <button type="button" class="btn btn-small" data-edit="${esc(p.id)}">Editar</button>
         <a class="btn btn-small btn-outline" href="${mapsUrl(p.lat, p.lng)}" target="_blank" rel="noopener">Cómo llegar</a>
       </div>
     </div>`;
@@ -609,7 +675,6 @@ const form = {
   revisando: false, // se está revisando el pin en el mapa antes de guardar
   paso: 1, // 1: elegir la etiqueta; 2: ubicación, dirección y observaciones
   cambiando: false, // se volvió al paso 1 con "Cambiar": se pueden marcar varias y luego "Listo"
-  pendienteCerca: null, // id del "No en casa" pendiente a menos de 20 m, si hay
   tags: new Set(),
 };
 let formMap = null;
@@ -747,23 +812,7 @@ function renderGpsStatus(errorText) {
     el.classList.add('searching');
     el.textContent = 'Buscando señal GPS…';
   }
-  renderPendingNear();
   updateSaveButton();
-}
-
-// Al marcar una casa nueva frente a un "No en casa" pendiente: se ofrece registrar la visita a
-// esa casa (por ejemplo, si esta vez atendieron) en vez de marcarla otra vez.
-function renderPendingNear() {
-  let cand = null;
-  if (!form.editing && form.lat != null && (form.fixTime > 0 || form.manual)) {
-    [cand] = cercanos(territoryPlaces().filter(pendiente), form.lat, form.lng, MISMA_CASA_M);
-  }
-  form.pendienteCerca = cand ? cand.place.id : null;
-  $('#pendingNear').hidden = !cand;
-  if (!cand) return;
-  const p = cand.place;
-  $('#pendingNearText').innerHTML = `A ${Math.max(1, Math.round(cand.dist))} m hay un «No en casa» pendiente: `
-    + `<strong>${p.address ? esc(p.address) : 'sin dirección'}</strong> · ${plural(p.visits.length, 'visita', 'visitas')}`;
 }
 
 function startGps() {
@@ -1002,13 +1051,13 @@ async function savePlace() {
   const notes = cleanText($('#notesInput').value, 1000);
   const anterior = editingPlace();
 
-  // Un "No en casa" nuevo muy cerca de otro ya marcado puede ser la misma casa:
-  // entonces es una visita más a esa casa, no un punto nuevo.
-  if (!anterior && form.tags.has(NO_EN_CASA)) {
+  // Una casa nueva muy cerca de otra ya registrada puede ser la misma casa:
+  // entonces se anota en su historial, no se crea otro punto.
+  if (!anterior) {
     const misma = await preguntarMismaCasa();
     if (misma === null) return; // cerró la pregunta sin elegir: sigue en el formulario
     if (misma) {
-      await sumarVisitaMismaCasa(misma, address, notes, now);
+      await anotarEnCasaYaRegistrada(misma, address, notes, now);
       return;
     }
   }
@@ -1045,28 +1094,52 @@ async function savePlace() {
   askPersist();
 }
 
-// Pregunta si el punto nuevo es la casa con historial más cercana (a menos de 20 m).
-// Devuelve esa casa si es la misma, false si es otra, o null si se cerró sin elegir.
+// Casas ya registradas a menos de 20 m del punto nuevo (las 3 más cercanas). No cuentan las que
+// registraste hoy: al recorrer, la casa de al lado suele estar a menos de 20 m y no es la misma.
+function casasYaRegistradas() {
+  const mias = new Set(hoyDeRecorrido().filter((x) => x.registrada).map((x) => x.place.id));
+  return lugaresCerca(territoryPlaces().filter((p) => !mias.has(p.id)), form.lat, form.lng, MISMA_CASA_M).slice(0, 3);
+}
+
+function resumenCasa(p) {
+  return (p.visits || []).length
+    ? resumenVisitas(p)
+    : `Registrada por ${p.createdBy || 'sin nombre'} el ${fmtDateTime(p.createdAt)}`;
+}
+
+// Pregunta si el punto nuevo es una casa ya registrada.
+// Devuelve esa casa, false si es otra casa, o null si se cerró sin elegir.
 function preguntarMismaCasa() {
-  const [cand] = cercanos(territoryPlaces(), form.lat, form.lng, MISMA_CASA_M);
-  if (!cand) return Promise.resolve(false);
-  const p = cand.place;
-  const dist = Math.max(1, Math.round(cand.dist));
-  $('#sameHouseText').innerHTML = `A ${dist} m hay una casa ya marcada: `
-    + `<strong>${p.address ? esc(p.address) : 'sin dirección'}</strong>`
-    + `<span class="same-house-sub">${esc(resumenVisitas(p))}${p.notes ? ` · “${esc(p.notes)}”` : ''}</span>`;
-  resaltarEnFormMap(p);
+  const cands = casasYaRegistradas();
+  if (!cands.length) return Promise.resolve(false);
+  const conVisita = !!resultadoDeEtiquetas(form.tags);
+  $('#sameHouseIntro').textContent = conVisita
+    ? 'Si es una de estas, se anota la visita en su historial en vez de crear otro punto.'
+    : 'Si es una de estas, la etiqueta se suma a esa casa en vez de crear otro punto.';
+  $('#sameHouseList').innerHTML = cands.map(({ place: p, dist }) => `
+    <li class="same-item">
+      <div class="same-head"><span class="place-dist">a ${Math.max(1, Math.round(dist))} m</span>
+        <strong>${p.address ? esc(p.address) : 'Sin dirección'}</strong></div>
+      <div class="tags">${tagsHtml(p)}</div>
+      <div class="muted small">${esc(resumenCasa(p))}</div>
+      <button type="button" class="btn btn-wide" data-misma="${esc(p.id)}">${conVisita ? 'Es esta casa: anotar la visita' : 'Es esta casa: sumar la etiqueta'}</button>
+    </li>`).join('');
+  resaltarEnFormMap(cands.map((c) => c.place));
   const dlg = $('#sameHouseDialog');
   return new Promise((resolve) => {
     let respuesta = null;
-    const elegir = (valor) => () => { respuesta = valor; dlg.close(); };
-    const si = elegir(p);
-    const no = elegir(false);
-    $('#sameHouseYes').addEventListener('click', si);
-    $('#sameHouseNo').addEventListener('click', no);
+    const elegir = (e) => {
+      const btn = e.target.closest('[data-misma]');
+      if (!btn) return;
+      respuesta = placeById(btn.dataset.misma) || null;
+      dlg.close();
+    };
+    const otra = () => { respuesta = false; dlg.close(); };
+    $('#sameHouseList').addEventListener('click', elegir);
+    $('#sameHouseNo').addEventListener('click', otra);
     dlg.addEventListener('close', () => {
-      $('#sameHouseYes').removeEventListener('click', si);
-      $('#sameHouseNo').removeEventListener('click', no);
+      $('#sameHouseList').removeEventListener('click', elegir);
+      $('#sameHouseNo').removeEventListener('click', otra);
       quitarResaltado();
       resolve(respuesta);
     }, { once: true });
@@ -1074,12 +1147,13 @@ function preguntarMismaCasa() {
   });
 }
 
-function resaltarEnFormMap(p) {
+function resaltarEnFormMap(places) {
   quitarResaltado();
-  formResaltado = L.circleMarker([p.lat, p.lng], {
+  formResaltado = L.layerGroup(places.map((p) => L.circleMarker([p.lat, p.lng], {
     radius: 14, weight: 3, color: '#d98b00', dashArray: '4 4', fill: false, interactive: false,
-  }).addTo(formMap);
-  formMap.fitBounds(L.latLngBounds([[p.lat, p.lng], [form.lat, form.lng]]), { padding: [40, 40], maxZoom: 19 });
+  }))).addTo(formMap);
+  const bounds = L.latLngBounds([[form.lat, form.lng], ...places.map((p) => [p.lat, p.lng])]);
+  formMap.fitBounds(bounds, { padding: [40, 40], maxZoom: 19 });
 }
 
 function quitarResaltado() {
@@ -1087,10 +1161,12 @@ function quitarResaltado() {
   formResaltado = null;
 }
 
-async function sumarVisitaMismaCasa(p, address, notes, now) {
+// "Es esta casa": lo que se iba a registrar se anota en la casa que ya estaba.
+async function anotarEnCasaYaRegistrada(p, address, notes, now) {
   const actual = placeById(p.id) || p;
-  let record = agregarVisita(actual, { id: newId(), at: now, by: state.name, result: NO_EN_CASA, notes: notes.slice(0, 500) }, now);
-  if (!record.address && address) record = { ...record, address };
+  const record = anotarEnCasa(actual, {
+    tags: [...form.tags].filter((id) => state.tagsById.has(id)), by: state.name, notes, address, visitaId: newId(), now,
+  });
   try {
     await putPlaces([record]);
   } catch (e) {
@@ -1099,7 +1175,11 @@ async function sumarVisitaMismaCasa(p, address, notes, now) {
   }
   closePlaceDialog();
   render();
-  toast(`Visita sumada: esa casa ya tiene ${plural(record.visits.length, 'visita', 'visitas')}`);
+  const r = resultadoDeEtiquetas(form.tags);
+  toast(r === NO_EN_CASA ? 'Visita anotada en la casa ya registrada: sigue pendiente'
+    : r === QUIERE_ESTUDIO ? 'Visita anotada en la casa ya registrada: «Quiere estudio»'
+      : r === ATENDIO ? 'Visita anotada en la casa ya registrada: atendió'
+        : 'Etiqueta sumada a la casa ya registrada');
   askPersist();
 }
 
@@ -1121,16 +1201,13 @@ async function deletePlace() {
 
 /* ---------- Visitas ---------- */
 
-// desdeFormulario: se abrió desde el aviso del formulario de una casa nueva ("hay un No en casa
-// pendiente aquí"). Al guardar la visita, ese formulario ya no hace falta y se cierra.
-const visitForm = { id: null, result: null, desdeFormulario: false };
+const visitForm = { id: null, result: null };
 
-function openVisitDialog(id, { desdeFormulario = false } = {}) {
+function openVisitDialog(id) {
   const p = placeById(id);
   if (!p) return;
   visitForm.id = id;
   visitForm.result = null;
-  visitForm.desdeFormulario = desdeFormulario;
   $('#visitNotes').value = '';
   const estaPendiente = pendiente(p);
   $('#visitTitle').textContent = estaPendiente ? 'Registrar visita' : 'Visitas';
@@ -1138,7 +1215,7 @@ function openVisitDialog(id, { desdeFormulario = false } = {}) {
   $('#visitPlace').innerHTML = (p.address ? `<strong>${esc(p.address)}</strong>` : '<span class="muted">Sin dirección</span>')
     + (p.notes ? `<span class="visit-place-notes">${esc(p.notes)}</span>` : '');
   $('#visitMapsLink').href = mapsUrl(p.lat, p.lng);
-  // Con el formulario abierto (de esta casa o de una nueva) no se ofrece editar.
+  // Con el formulario de esta casa abierto no se ofrece editar.
   $('#visitEditBtn').hidden = $('#placeDialog').open;
   renderVisitDialog();
   $('#visitDialog').showModal();
@@ -1186,10 +1263,7 @@ async function saveVisit() {
     return;
   }
   $('#visitDialog').close();
-  if (visitForm.desdeFormulario && $('#placeDialog').open) {
-    // Era esa casa: no hace falta marcarla otra vez.
-    closePlaceDialog();
-  } else if ($('#placeDialog').open && form.editing?.id === record.id) {
+  if ($('#placeDialog').open && form.editing?.id === record.id) {
     // El formulario de esa casa está abierto: se pone al día (las etiquetas las define el historial).
     const otras = [...form.tags].filter((id) => id !== NO_EN_CASA && id !== QUIERE_ESTUDIO);
     form.tags = new Set([...record.tags.filter((id) => state.tagsById.has(id)), ...otras]);
@@ -1426,7 +1500,8 @@ let shareText = '';
 
 function openShareDialog() {
   const visitar = state.modo === 'visitar';
-  const places = visitar ? listaVisitar().porVisitar : visiblePlaces();
+  const hoy = !visitar && !state.verTodo;
+  const places = visitar ? listaVisitar().porVisitar : hoy ? hoyDeRecorrido().map((x) => x.place) : visiblePlaces();
   if (!territoryRecords().length) {
     toast('No hay ubicaciones para compartir en este territorio.');
     return;
@@ -1435,10 +1510,11 @@ function openShareDialog() {
   const filterLabel = state.filter === FILTER_NONE ? 'Sin etiqueta'
     : state.filter === FILTER_ATENDIDOS ? 'Atendidos'
       : state.filter === FILTER_RONDA ? 'Ronda cerrada' : filterTag?.name;
-  const cerrados = territoryPlaces().filter(cerrado).length;
+  const cerrados = territoryPlaces().filter(oculto).length;
   const nota = visitar ? 'Solo los «No en casa» que faltan visitar.'
-    : filterLabel ? `Solo los de “${esc(filterLabel)}”. Elige “Todas” para enviar todo.`
-      : cerrados ? `Sin ${plural(cerrados, 'casa', 'casas')} del historial (atendidas o de una ronda cerrada).` : '';
+      : hoy ? 'Solo lo que registraste hoy. Toca «Ver todo el territorio» para enviar más.'
+        : filterLabel ? `Solo los de “${esc(filterLabel)}”. Elige “Todas” para enviar todo.`
+          : cerrados ? `Sin ${plural(cerrados, 'casa', 'casas')} del historial (atendidas o de una ronda cerrada).` : '';
   $('#shareSummary').innerHTML = `<strong>Territorio ${esc(state.territory)}</strong> · mensaje con ${plural(places.length, 'lugar', 'lugares')}`
     + (nota ? `<br><span class="muted small">${nota} El archivo lleva siempre el territorio completo.</span>` : '');
   shareText = buildShareText({ territory: state.territory, places, tagsById: state.tagsById, sharedBy: state.name });
@@ -1679,7 +1755,7 @@ async function importFile(file) {
     const from = incoming.exportedBy ? ` de ${incoming.exportedBy}` : '';
     // Si llegaron casas para visitar, se recuerda el modo "Visitar".
     const pendientes = territoryPlaces().filter(pendiente).length;
-    const sugerencia = state.modo === 'marcar' && pendientes && (stats.added || stats.updated)
+    const sugerencia = state.modo === 'recorrer' && pendientes && (stats.added || stats.updated)
       ? ` Hay ${plural(pendientes, '«No en casa» pendiente', '«No en casa» pendientes')}: toca «Visitar No en casa» para verlos.`
       : '';
     toast(`Importado${from}: ${parts.join(', ') || 'sin ubicaciones'}. Territorio(s): ${territories.join(', ') || '—'}.${sugerencia}`,
@@ -1847,9 +1923,7 @@ function bindEvents() {
     const p = placeById(visitForm.id);
     if (p) openPlaceDialog(p);
   });
-  $('#pendingNearBtn').addEventListener('click', () => {
-    if (form.pendienteCerca) openVisitDialog(form.pendienteCerca, { desdeFormulario: true });
-  });
+  $('#verTodoBtn').addEventListener('click', () => setVerTodo(!state.verTodo));
   $('#cerrarRondaBtn').addEventListener('click', cerrarRondaTerritorio);
 
   // Casas repetidas

@@ -305,7 +305,6 @@ main {
 .visit-head .muted { font-size: 0.85rem; }
 .visit-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
 
-.same-house-sub { display: block; margin-top: 4px; color: var(--muted); font-size: 0.9rem; }
 .sheet-foot-col { flex-direction: column; }
 
 .dup-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
@@ -819,7 +818,7 @@ dialog .toast { bottom: calc(86px + var(--safe-bottom)); }
 }
 .terr-zoom-btns .map-btn { box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); }
 
-/* ---------- Modo de trabajo: Marcar / Visitar ---------- */
+/* ---------- Modo de trabajo: Recorrer / Visitar ---------- */
 /* El modo "Visitar" cambia el color de toda la sección "No en casa" para que se sepa con certeza
    en qué modo se está. */
 
@@ -909,20 +908,29 @@ body[data-modo="visitar"] .fab:active { background: #fff3dc; }
 body[data-modo="visitar"] .fab svg { width: 20px; height: 20px; }
 body[data-modo="visitar"] .tabbar-item[data-section="no-en-casa"][aria-selected="true"] { color: #8a4f00; }
 
-/* Formulario de una casa nueva frente a un "No en casa" pendiente */
-.pending-near {
+.visit-links { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: -2px 0 6px; }
+
+/* Modo "Recorrer territorio": resumen de hoy y enlace a todo el territorio */
+.hoy-bar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 8px;
-  padding: 8px 10px;
-  border: 1.5px solid #d98b00;
-  border-radius: 10px;
-  background: #fff3dc;
-  color: #5c3500;
-  font-size: 0.9rem;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 8px 10px 8px 14px;
+  background: #e6eff6;
+  border-bottom: 1px solid #c9dae7;
+  color: #163f5c;
 }
-.pending-near span { flex: 1; }
-.pending-near .btn { flex-shrink: 0; background: #b36b00; }
+.hoy-bar-text { display: grid; min-width: 0; }
+.hoy-bar-text b { font-size: 1.1rem; }
+.hoy-bar-sub { font-size: 0.85rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hoy-bar .link-btn { flex-shrink: 0; text-align: right; }
+.hoy-bar-todo { background: #fff; }
+.tag-ya { background: #e3e8ec; color: #37474f; }
 
-.visit-links { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: -2px 0 6px; }
+/* "Esta casa ya está registrada" */
+.same-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.same-item { display: grid; gap: 6px; padding: 10px 12px; border: 1.5px solid #d98b00; border-radius: 12px; background: #fffaf0; }
+.same-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+#sameHouseIntro { margin-top: 0; }

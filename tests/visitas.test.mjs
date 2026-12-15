@@ -5,6 +5,7 @@ import {
   normalizarLugar, agregarVisita, combinarLugar, resolverUniones, unirLugares, cercanos, ultimaVisita,
   posiblesDuplicados, claveParDuplicado, estadoVisitas, atendido, activo, etiquetasBloqueadas,
   limpiarVisitas, visitasReales, cerrarRonda, ultimaRonda, visitasDelDia, pendiente, rondaCerrada,
+  lugaresCerca, resultadoDeEtiquetas, anotarEnCasa, actividadDelDia,
 } from '../js/visitas.js';
 
 const casa = (extra = {}) => ({
@@ -213,4 +214,65 @@ test('visitas del día: no cuentan el registro ni el cierre de ronda', () => {
   assert.deepEqual(visitasDelDia(v2, hoy).map((x) => x.id), ['v2']);
   const r = cerrarRonda([agregarVisita(v, visita('v3', temprano))], '12', 'E', hoy)[0];
   assert.deepEqual(visitasDelDia(r, hoy).map((x) => x.id), ['v3']);
+});
+
+test('casas registradas cerca: también las que no tienen historial', () => {
+  const a = normalizarLugar(casa());
+  const sinHistorial = casa({ id: 'c4', tags: ['quiere-estudio'], lat: -25.30005 }); // ~6 m
+  const baja = { ...casa({ id: 'c6' }), eliminado: true };
+  assert.deepEqual(lugaresCerca([a, sinHistorial, baja], -25.3, -57.6).map((x) => x.place.id), ['c1', 'c4']);
+  assert.deepEqual(cercanos([a, sinHistorial, baja], -25.3, -57.6).map((x) => x.place.id), ['c1']);
+});
+
+test('la etiqueta elegida pasa a ser el resultado de la visita', () => {
+  assert.equal(resultadoDeEtiquetas(['no-en-casa']), 'no-en-casa');
+  assert.equal(resultadoDeEtiquetas(['quiere-estudio']), 'quiere-estudio');
+  assert.equal(resultadoDeEtiquetas(['no-atiende']), 'atendio');
+  assert.equal(resultadoDeEtiquetas(['no-en-casa', 'quiere-estudio']), 'quiere-estudio');
+  assert.equal(resultadoDeEtiquetas(['perro']), null);
+  assert.equal(resultadoDeEtiquetas(new Set(['no-en-casa', 'perro'])), 'no-en-casa');
+});
+
+test('anotar en una casa ya registrada', () => {
+  const base = normalizarLugar(casa({ notes: 'portón azul' }));
+  const now = '2026-12-15T10:00:00.000Z';
+  const opts = { by: 'Luis', notes: 'otra vez nadie', address: 'Calle 5', visitaId: 'v9', now };
+
+  const nec = anotarEnCasa(base, { ...opts, tags: ['no-en-casa', 'perro'] });
+  assert.deepEqual(ultimaVisita(nec), { id: 'v9', at: now, by: 'Luis', result: 'no-en-casa', notes: 'otra vez nadie' });
+  assert.ok(pendiente(nec));
+  assert.deepEqual(nec.tags.sort(), ['no-en-casa', 'perro']);
+  assert.equal(nec.address, 'Calle 5', 'completa la dirección que faltaba');
+  assert.equal(nec.notes, 'portón azul', 'el comentario va en la visita');
+  assert.equal(nec.updatedAt, now);
+
+  const qe = anotarEnCasa(base, { ...opts, tags: ['quiere-estudio'] });
+  assert.equal(estadoVisitas(qe), 'quiere-estudio');
+  assert.deepEqual(qe.tags, ['quiere-estudio']);
+
+  const na = anotarEnCasa(base, { ...opts, tags: ['no-atiende'] });
+  assert.equal(estadoVisitas(na), 'atendio');
+  assert.deepEqual(na.tags, ['no-atiende'], 'deja de ser "No en casa" y queda "No atiende"');
+
+  const perro = anotarEnCasa(base, { ...opts, tags: ['perro'] });
+  assert.equal(perro.visits.length, 1, 'sin visita nueva');
+  assert.deepEqual(perro.tags.sort(), ['no-en-casa', 'perro']);
+  assert.equal(perro.notes, 'portón azul\notra vez nadie');
+
+  // Una casa registrada sin historial (por ejemplo, "Quiere estudio") que ahora no está.
+  const sin = anotarEnCasa(casa({ tags: ['quiere-estudio'] }), { ...opts, tags: ['no-en-casa'] });
+  assert.ok(pendiente(sin));
+  assert.deepEqual(sin.visits.map((v) => v.id), ['v9']);
+});
+
+test('actividad del día: lo que registré y las visitas que anoté hoy', () => {
+  const hoy = new Date(2026, 11, 15, 18, 0);
+  const t = (h, m = 0) => new Date(2026, 11, 15, h, m).toISOString();
+  const mia = normalizarLugar(casa({ id: 'm1', createdBy: 'Ana', createdAt: t(9) }));
+  const deOtro = normalizarLugar(casa({ id: 'o1', createdBy: 'Luis', createdAt: t(10) }));
+  const vieja = agregarVisita(normalizarLugar(casa({ id: 'v1', createdBy: 'Luis' })), visita('x', t(11), 'no-en-casa', 'Ana'));
+  const ayer = normalizarLugar(casa({ id: 'a1', createdBy: 'Ana', createdAt: new Date(2026, 11, 14, 9).toISOString() }));
+  const baja = { ...mia, id: 'b1', eliminado: true };
+  const items = actividadDelDia([mia, deOtro, vieja, ayer, baja], ' Ana ', hoy);
+  assert.deepEqual(items.map((x) => [x.place.id, x.registrada, x.visitas.length]), [['v1', false, 1], ['m1', true, 0]]);
 });
