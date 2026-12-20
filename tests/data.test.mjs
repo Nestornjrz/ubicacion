@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   FIXED_TAGS, buildShareText, buildExport, parseImport, mergeImport, migrateRenamedTags,
+  nombreArchivoTerritorio, paraNombreArchivo,
   compareTerritories, primaryTag, mapsUrl, buildCsv, csvSettings,
 } from '../js/data.js';
 
@@ -135,6 +136,33 @@ test('al abrir, se quita la etiqueta fija vieja y los lugares pasan a "No atiend
   ]);
   assert.deepEqual(migrateRenamedTags(FIXED_TAGS, [list[1]]), { tagIdsToRemove: [], placesToPut: [] });
   assert.equal(FIXED_TAGS.find((t) => t.id === 'no-atiende').name, 'No atiende');
+});
+
+test('importar avisa que el archivo es de la app de los territorios nuevos', () => {
+  const deLaOtraApp = JSON.stringify({ app: 'territorio-nuevo', version: 3, tags: [], places: [] });
+  assert.throws(() => parseImport(deLaOtraApp), /Territorio Nuevo/);
+  // El aviso tiene que ser el propio, no el genérico de "no es de la app".
+  assert.throws(() => parseImport(deLaOtraApp), /Ábrelo en esa app/);
+});
+
+test('el nombre del archivo lleva quién informa y oldTerr', () => {
+  const fecha = new Date(2026, 11, 20);
+  assert.equal(
+    nombreArchivoTerritorio({ territory: '7', sharedBy: 'Néstor Rodríguez', now: fecha }),
+    'territorio-7-2026-12-20-Nestor-Rodriguez-oldTerr.txt',
+  );
+  // Sin nombre del publicador no queda un guion suelto.
+  assert.equal(
+    nombreArchivoTerritorio({ territory: '7', sharedBy: '', now: fecha }),
+    'territorio-7-2026-12-20-oldTerr.txt',
+  );
+  // Un nombre con signos raros no rompe el archivo.
+  assert.equal(
+    nombreArchivoTerritorio({ territory: '12 bis', sharedBy: 'Ana/María *', now: fecha }),
+    'territorio-12-bis-2026-12-20-Ana-Maria-oldTerr.txt',
+  );
+  assert.equal(paraNombreArchivo('  ñandú  '), 'nandu');
+  assert.equal(paraNombreArchivo('a'.repeat(60)).length, 30);
 });
 
 test('importar rechaza archivos ajenos y descarta lugares inválidos', () => {

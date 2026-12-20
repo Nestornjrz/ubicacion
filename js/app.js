@@ -3,6 +3,7 @@ import {
   FIXED_TAGS, CUSTOM_COLORS, newId, normName, cleanText, compareTerritories,
   sortTags, placeTags, primaryTag, mapsUrl, fmtDateTime, fileDate, plural,
   buildShareText, buildExport, parseImport, mergeImport, buildCsv, csvSettings, migrateRenamedTags,
+  nombreArchivoTerritorio,
   fmtDiaHora, resumenVisitas, textoVisita,
 } from './data.js';
 import {
@@ -1760,7 +1761,7 @@ function shareTerritoryFile() {
     places: territoryRecords(), tagsById: state.tagsById, exportedBy: state.name, territory: state.territory,
   });
   shareFile(
-    `territorio-${state.territory}-${fileDate()}.txt`.replace(/[^\w.-]+/g, '_'),
+    nombreArchivoTerritorio({ territory: state.territory, sharedBy: state.name }),
     JSON.stringify(data),
     `Territorio ${state.territory} (${plural(territoryPlaces().length, 'lugar', 'lugares')})`,
   );

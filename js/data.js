@@ -6,6 +6,8 @@ import {
 } from './visitas.js';
 
 export const APP_ID = 'ubicaciones-territorio';
+// Los archivos de la app de los territorios nuevos (Los Manantiales) no se importan aquí.
+export const APP_NUEVA = 'territorio-nuevo';
 // 2: cada lugar lleva su historial de visitas y las bajas (eliminado / unido a otra casa).
 // 3: las visitas pueden ser "ronda cerrada". Una app anterior las descartaría y mostraría esas
 //    casas como pendientes, por eso pide actualizar.
@@ -148,6 +150,25 @@ export function fileDate(value = new Date()) {
 
 export function plural(n, one, many) {
   return `${n} ${n === 1 ? one : many}`;
+}
+
+// Nombre de archivo para compartir. Lleva al final quién lo envía y "oldTerr", porque la app de los
+// territorios nuevos arma los nombres igual y en WhatsApp los dos archivos se confundían.
+export const SUFIJO_APP = 'oldTerr';
+
+// Acentos y signos fuera: WhatsApp y los celulares manejan mejor un nombre simple.
+export function paraNombreArchivo(s) {
+  return String(s ?? '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\w.-]+/g, '-')
+    .replace(/^[-.]+|[-.]+$/g, '')
+    .slice(0, 30);
+}
+
+// territorio-7-2026-12-20-Nestor-oldTerr.txt (sin el nombre, si el publicador no lo puso).
+export function nombreArchivoTerritorio({ territory, sharedBy, now = new Date() }) {
+  const partes = ['territorio', territory, fileDate(now), sharedBy, SUFIJO_APP];
+  return `${partes.map(paraNombreArchivo).filter(Boolean).join('-')}.txt`;
 }
 
 // Texto pensado para leerse en WhatsApp (*negrita*).
@@ -299,6 +320,9 @@ export function parseImport(text) {
     data = JSON.parse(String(text).replace(/^﻿/, ''));
   } catch {
     throw new Error('El archivo no se pudo leer. Asegúrate de elegir un archivo enviado desde esta app.');
+  }
+  if (data?.app === APP_NUEVA) {
+    throw new Error('Este archivo es de la app Territorio Nuevo (los territorios nuevos de Los Manantiales). Ábrelo en esa app.');
   }
   if (!data || data.app !== APP_ID || !Array.isArray(data.places)) {
     throw new Error('Este archivo no es de la app de ubicaciones.');

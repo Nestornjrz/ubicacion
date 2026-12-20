@@ -73,6 +73,8 @@ El cierre se guarda como una visita más de cada casa, así que viaja en el arch
 
 El archivo siempre lleva el territorio completo, con las casas atendidas, el historial y las bajas, aunque haya un filtro elegido. El mensaje de WhatsApp sí respeta lo que se ve: en **Recorrer territorio** lleva solo lo de hoy (o, en **Ver todo el territorio**, lo que deja el filtro), sin las casas atendidas ni las de una ronda cerrada. En el modo **Visitar**, lleva solo las casas que faltan visitar.
 
+El archivo se llama, por ejemplo, `territorio-7-2026-12-20-Nestor-oldTerr.txt`: el número de territorio, la fecha, quién lo envía y `oldTerr`. La app [Territorio Nuevo](https://nestornjrz.github.io/NewTerritorio/) arma los nombres igual, así que el sufijo sirve para no confundirlos en WhatsApp. Si aquí se importa un archivo de esa app, la app avisa y no lo lee.
+
 El archivo está en la versión 3 (con los cierres de ronda). Todos deben tener la app actualizada: una app vieja no puede leer el archivo nuevo y pide actualizar.
 
 ## Publicar en GitHub Pages
