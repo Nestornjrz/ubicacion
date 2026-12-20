@@ -165,10 +165,16 @@ export function paraNombreArchivo(s) {
     .slice(0, 30);
 }
 
-// territorio-7-2026-12-20-Nestor-oldTerr.txt (sin el nombre, si el publicador no lo puso).
+// Todos los archivos que salen de la app: base-fecha-quien-oldTerr.ext
+// (sin el nombre, si el publicador no lo puso).
+export function nombreArchivo(base, { sharedBy = '', ext = 'txt', now = new Date() } = {}) {
+  const partes = [base, fileDate(now), sharedBy, SUFIJO_APP];
+  return `${partes.map(paraNombreArchivo).filter(Boolean).join('-')}.${ext}`;
+}
+
+// territorio-7-2026-12-20-Nestor-oldTerr.txt
 export function nombreArchivoTerritorio({ territory, sharedBy, now = new Date() }) {
-  const partes = ['territorio', territory, fileDate(now), sharedBy, SUFIJO_APP];
-  return `${partes.map(paraNombreArchivo).filter(Boolean).join('-')}.txt`;
+  return nombreArchivo(`territorio-${paraNombreArchivo(territory)}`, { sharedBy, now });
 }
 
 // Texto pensado para leerse en WhatsApp (*negrita*).

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   FIXED_TAGS, buildShareText, buildExport, parseImport, mergeImport, migrateRenamedTags,
-  nombreArchivoTerritorio, paraNombreArchivo,
+  nombreArchivo, nombreArchivoTerritorio, paraNombreArchivo,
   compareTerritories, primaryTag, mapsUrl, buildCsv, csvSettings,
 } from '../js/data.js';
 
@@ -163,6 +163,22 @@ test('el nombre del archivo lleva quién informa y oldTerr', () => {
   );
   assert.equal(paraNombreArchivo('  ñandú  '), 'nandu');
   assert.equal(paraNombreArchivo('a'.repeat(60)).length, 30);
+});
+
+test('el respaldo y el CSV también llevan quién informa y oldTerr', () => {
+  const fecha = new Date(2026, 11, 20);
+  assert.equal(
+    nombreArchivo('respaldo-ubicaciones', { sharedBy: 'Néstor', now: fecha }),
+    'respaldo-ubicaciones-2026-12-20-Nestor-oldTerr.txt',
+  );
+  assert.equal(
+    nombreArchivo('ubicaciones', { sharedBy: 'Néstor', ext: 'csv', now: fecha }),
+    'ubicaciones-2026-12-20-Nestor-oldTerr.csv',
+  );
+  assert.equal(
+    nombreArchivo('respaldo-ubicaciones', { now: fecha }),
+    'respaldo-ubicaciones-2026-12-20-oldTerr.txt',
+  );
 });
 
 test('importar rechaza archivos ajenos y descarta lugares inválidos', () => {

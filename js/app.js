@@ -1,9 +1,9 @@
 import * as db from './db.js';
 import {
   FIXED_TAGS, CUSTOM_COLORS, newId, normName, cleanText, compareTerritories,
-  sortTags, placeTags, primaryTag, mapsUrl, fmtDateTime, fileDate, plural,
+  sortTags, placeTags, primaryTag, mapsUrl, fmtDateTime, plural,
   buildShareText, buildExport, parseImport, mergeImport, buildCsv, csvSettings, migrateRenamedTags,
-  nombreArchivoTerritorio,
+  nombreArchivo, nombreArchivoTerritorio,
   fmtDiaHora, resumenVisitas, textoVisita,
 } from './data.js';
 import {
@@ -1751,7 +1751,7 @@ function exportCsv() {
   }
   const { decimal, sep } = csvSettings(navigator.language);
   const csv = buildCsv({ places: state.places, tags: state.tags, tagsById: state.tagsById, decimal, sep });
-  shareFile(`ubicaciones-${fileDate()}.csv`, csv, 'Ubicaciones (CSV)', 'text/csv');
+  shareFile(nombreArchivo('ubicaciones', { sharedBy: state.name, ext: 'csv' }), csv, 'Ubicaciones (CSV)', 'text/csv');
 }
 
 // El archivo lleva todo el territorio, sin filtros: las casas atendidas, el historial de visitas
@@ -1778,7 +1778,7 @@ function backup() {
     exportedBy: state.name,
     allTags: state.tags.filter((t) => !t.fixed),
   });
-  shareFile(`respaldo-ubicaciones-${fileDate()}.txt`, JSON.stringify(data), 'Respaldo de ubicaciones');
+  shareFile(nombreArchivo('respaldo-ubicaciones', { sharedBy: state.name }), JSON.stringify(data), 'Respaldo de ubicaciones');
 }
 
 async function importFile(file) {
@@ -2034,7 +2034,11 @@ function bindEvents() {
     e.preventDefault();
     const name = cleanText($('#welcomeName').value, 60);
     const t = welcomePick;
-    if (!name) return;
+    if (!name) {
+      toast('Escribe tu nombre para empezar.');
+      $('#welcomeName').focus();
+      return;
+    }
     if (!t) {
       toast('Elige el territorio que vas a trabajar.');
       return;
@@ -2049,7 +2053,12 @@ function bindEvents() {
   $('#nameForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const name = cleanText($('#nameInput').value, 60);
-    if (!name) return;
+    if (!name) {
+      toast('Escribe tu nombre: va en cada lugar que registras y en el archivo que compartes.');
+      $('#nameInput').value = state.name;
+      $('#nameInput').focus();
+      return;
+    }
     setName(name);
     $('#nameInput').blur();
     toast('Nombre guardado');
@@ -2094,7 +2103,10 @@ async function importSharedFiles() {
 let welcomePick = '';
 function showWelcomeIfNeeded() {
   if (state.name && state.territory) return;
-  if (seccionActual() !== 'no-en-casa' || $('#welcomeDialog').open) return;
+  // Sin nombre no se puede usar la app, así que el saludo sale en cualquier sección.
+  // Si ya hay nombre y solo falta el territorio, eso es cosa de "No en casa".
+  if (state.name && seccionActual() !== 'no-en-casa') return;
+  if ($('#welcomeDialog').open) return;
   $('#welcomeName').value = state.name;
   welcomePick = DISPONIBLES.includes(state.territory) ? state.territory : '';
   $('#welcomeGrid').innerHTML = territoryGridHtml(welcomePick, placeCounts());
@@ -2105,9 +2117,9 @@ function onSectionChange(section) {
   if (section !== 'no-en-casa') pantallaCompleta(false);
   updateThemeColor();
   seguimiento();
+  showWelcomeIfNeeded();
   if (section !== 'no-en-casa') return;
   switchView(state.view); // el mapa se vuelve a acomodar al mostrarse
-  showWelcomeIfNeeded();
 }
 
 async function init() {

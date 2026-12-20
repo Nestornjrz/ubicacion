@@ -2,6 +2,7 @@
 
 App web instalable (PWA) para guardar en el celular la ubicación de cada casa mientras se recorre el territorio. Cada ubicación lleva etiquetas y observaciones. La app funciona sin internet y permite compartir por WhatsApp.
 
+- La primera vez la app pide **tu nombre** y el territorio. El nombre es obligatorio: va en cada lugar que registras y en el archivo que compartes, y tampoco se puede dejar en blanco después, en Ajustes.
 - Etiquetas fijas: **No en casa**, **No atiende**, **Quiere estudio**, y las que el usuario cree.
 - Para guardar una ubicación hay dos pasos: primero se elige la etiqueta (un toque) y después se ve el mapa grande con la dirección y las observaciones. El GPS empieza a leer desde el primer paso.
 - Las ubicaciones se agrupan por número de territorio.
@@ -73,7 +74,7 @@ El cierre se guarda como una visita más de cada casa, así que viaja en el arch
 
 El archivo siempre lleva el territorio completo, con las casas atendidas, el historial y las bajas, aunque haya un filtro elegido. El mensaje de WhatsApp sí respeta lo que se ve: en **Recorrer territorio** lleva solo lo de hoy (o, en **Ver todo el territorio**, lo que deja el filtro), sin las casas atendidas ni las de una ronda cerrada. En el modo **Visitar**, lleva solo las casas que faltan visitar.
 
-El archivo se llama, por ejemplo, `territorio-7-2026-12-20-Nestor-oldTerr.txt`: el número de territorio, la fecha, quién lo envía y `oldTerr`. La app [Territorio Nuevo](https://nestornjrz.github.io/NewTerritorio/) arma los nombres igual, así que el sufijo sirve para no confundirlos en WhatsApp. Si aquí se importa un archivo de esa app, la app avisa y no lo lee.
+El archivo se llama, por ejemplo, `territorio-7-2026-12-20-Nestor-oldTerr.txt`: el número de territorio, la fecha, quién lo envía y `oldTerr`. El respaldo y el CSV llevan el mismo final (`respaldo-ubicaciones-2026-12-20-Nestor-oldTerr.txt`, `ubicaciones-2026-12-20-Nestor-oldTerr.csv`). La app [Territorio Nuevo](https://nestornjrz.github.io/NewTerritorio/) arma los nombres igual, así que el sufijo sirve para no confundirlos en WhatsApp. Si aquí se importa un archivo de esa app, la app avisa y no lo lee.
 
 El archivo está en la versión 3 (con los cierres de ronda). Todos deben tener la app actualizada: una app vieja no puede leer el archivo nuevo y pide actualizar.
 
@@ -96,7 +97,7 @@ El archivo está en la versión 3 (con los cierres de ronda). Todos deben tener 
 
 ## Analizar en Excel o Power BI
 
-En la app: **Ajustes → Exportar CSV**. Se genera `ubicaciones-AAAA-MM-DD.csv` con todos los territorios: una fila por lugar y una columna **Sí/No** por cada etiqueta. También trae dirección, observaciones, estado de las visitas (Pendiente, Atendió, Quiere estudio, Ronda cerrada), cantidad de visitas, fecha de la última, historial, latitud, longitud, precisión, quién lo registró, fecha, enlace de Google Maps e ID. Los lugares eliminados no aparecen.
+En la app: **Ajustes → Exportar CSV**. Se genera `ubicaciones-AAAA-MM-DD-TuNombre-oldTerr.csv` con todos los territorios: una fila por lugar y una columna **Sí/No** por cada etiqueta. También trae dirección, observaciones, estado de las visitas (Pendiente, Atendió, Quiere estudio, Ronda cerrada), cantidad de visitas, fecha de la última, historial, latitud, longitud, precisión, quién lo registró, fecha, enlace de Google Maps e ID. Los lugares eliminados no aparecen.
 
 - Si el celular está en español con coma decimal, el archivo usa `;` entre columnas y coma decimal, que es lo que espera Excel en español.
 - **Power BI:** Obtener datos → **Texto/CSV**. Marca `Latitud` y `Longitud` con la categoría de datos Latitud/Longitud para usar el mapa.
