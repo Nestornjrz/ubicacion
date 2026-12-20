@@ -18,9 +18,14 @@
 
 * { box-sizing: border-box; }
 
-html, body { height: 100%; }
+/* La página no se desplaza nunca: queda fija a la pantalla, con la barra de abajo siempre visible.
+   (Al recargar después de Actualizar, algunos celulares calculaban mal el alto o dejaban la página
+   corrida hacia abajo, y la barra quedaba fuera de la pantalla.) */
+html { height: 100%; overflow: hidden; }
 
 body {
+  position: fixed;
+  inset: 0;
   margin: 0;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 16px;
@@ -29,7 +34,6 @@ body {
   background: var(--bg);
   display: flex;
   flex-direction: column;
-  height: 100dvh;
   overflow: hidden;
   -webkit-tap-highlight-color: transparent;
 }

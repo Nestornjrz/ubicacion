@@ -2110,6 +2110,9 @@ function onSectionChange(section) {
 }
 
 async function init() {
+  // Al recargar (por ejemplo, después de Actualizar) la página empieza arriba de todo.
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  window.scrollTo(0, 0);
   localStorage.removeItem('extraTerritories'); // lista de territorios escritos a mano (ya no se usa)
   bindEvents();
   initSecciones(onSectionChange);
