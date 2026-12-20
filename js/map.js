@@ -50,7 +50,22 @@ function logoMapTiler() {
   return new Control();
 }
 
-const fondoGuardado = () => (MAPTILER_KEY && localStorage.getItem(PREF_FONDO) === 'satelite' ? 'satelite' : 'calles');
+// Fondo blanco: sin imágenes, solo las divisiones. Funciona también sin internet.
+function blancoLayer() {
+  return L.layerGroup();
+}
+
+const FONDOS = [
+  { id: 'calles', texto: 'Calles', aria: 'Ver el mapa de calles' },
+  { id: 'satelite', texto: 'Satélite', aria: 'Ver la vista satelital' },
+  { id: 'blanco', texto: 'Blanco', aria: 'Ver solo las divisiones, sobre fondo blanco' },
+];
+
+const fondoGuardado = () => {
+  const f = localStorage.getItem(PREF_FONDO);
+  if (f === 'satelite' && MAPTILER_KEY) return 'satelite';
+  return f === 'blanco' ? 'blanco' : 'calles';
+};
 
 // La elección vale para todos los mapas de la app.
 function elegirFondo(fondo) {
@@ -76,14 +91,14 @@ async function probarSatelite() {
   return null;
 }
 
-// Fondo del mapa (calles o satélite) con un botón para cambiarlo, si hay clave de MapTiler.
+// Fondo del mapa (calles, satélite o blanco) con botones para cambiarlo. Satélite solo si hay clave de MapTiler.
 // Devuelve verSatelite(), que muestra el satélite solo en este mapa y sin recordarlo
 // (para revisar el pin), y restaurar(), que vuelve al fondo elegido por el publicador.
 export function fondoMapa(map, avisar) {
-  const capas = { calles: callesLayer(), satelite: MAPTILER_KEY ? sateliteLayer() : null };
+  const capas = { calles: callesLayer(), satelite: MAPTILER_KEY ? sateliteLayer() : null, blanco: blancoLayer() };
   const logo = logoMapTiler();
   let actual = null;
-  let boton = null;
+  let botones = null;
 
   const poner = (fondo) => {
     if (fondo === actual) return;
@@ -92,12 +107,12 @@ export function fondoMapa(map, avisar) {
     actual = fondo;
     const satelite = fondo === 'satelite';
     map.getContainer().classList.toggle('mapa-satelite', satelite);
+    map.getContainer().classList.toggle('mapa-blanco', fondo === 'blanco');
     if (satelite) logo.addTo(map);
     else logo.remove();
-    if (boton) {
-      boton.textContent = satelite ? 'Calles' : 'Satélite';
-      boton.setAttribute('aria-label', satelite ? 'Ver el mapa de calles' : 'Ver la vista satelital');
-    }
+    botones?.querySelectorAll('button').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.fondo === fondo));
+    });
   };
 
   const volverACalles = (aviso) => {
@@ -126,26 +141,40 @@ export function fondoMapa(map, avisar) {
     },
   };
 
-  if (!capas.satelite) {
-    poner('calles');
-    return controles;
-  }
-
   const Control = L.Control.extend({
     options: { position: 'topright' },
     onAdd() {
-      boton = L.DomUtil.create('button', 'map-btn map-btn-texto');
-      boton.type = 'button';
-      L.DomEvent.disableClickPropagation(boton);
-      L.DomEvent.on(boton, 'click', (e) => {
+      botones = L.DomUtil.create('div', 'map-fondos');
+      botones.setAttribute('role', 'group');
+      botones.setAttribute('aria-label', 'Fondo del mapa');
+      for (const f of FONDOS) {
+        if (!capas[f.id]) continue;
+        const b = L.DomUtil.create('button', '', botones);
+        b.type = 'button';
+        b.dataset.fondo = f.id;
+        b.textContent = f.texto;
+        b.title = f.aria;
+        b.setAttribute('aria-label', f.aria);
+        b.setAttribute('aria-pressed', 'false');
+      }
+      L.DomEvent.disableClickPropagation(botones);
+      L.DomEvent.on(botones, 'click', (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
         L.DomEvent.preventDefault(e);
-        if (actual === 'satelite') elegirFondo('calles');
-        else usarSatelite();
+        if (b.dataset.fondo === 'satelite') usarSatelite();
+        else elegirFondo(b.dataset.fondo);
       });
-      return boton;
+      return botones;
     },
   });
   new Control().addTo(map);
+  window.addEventListener(EVENTO_FONDO, () => poner(fondoGuardado()));
+
+  if (!capas.satelite) {
+    poner(fondoGuardado());
+    return controles;
+  }
 
   // Si se corta internet a mitad de camino, las imágenes fallan: se vuelve al mapa de calles,
   // que sí tiene guardadas las zonas ya vistas.
@@ -159,7 +188,6 @@ export function fondoMapa(map, avisar) {
     }
   });
 
-  window.addEventListener(EVENTO_FONDO, () => poner(fondoGuardado()));
   poner(fondoGuardado());
   if (actual === 'satelite') usarSatelite();
   return controles;

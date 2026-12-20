@@ -365,6 +365,13 @@ main {
 }
 .fab:active { background: #cf4b2f; }
 
+/* Mapa de "No en casa" a pantalla completa: sin barras, solo el mapa y el botón de guardar */
+body.mapa-completo #sec-no-en-casa > :is(.topbar, .modo-bar, .tabs, .hoy-bar, .filter-bar, .visit-bar),
+body.mapa-completo .map-hint,
+body.mapa-completo .tabbar { display: none !important; }
+body.mapa-completo #sec-no-en-casa { padding-top: env(safe-area-inset-top, 0px); background: var(--primary); }
+body.mapa-completo .fab { bottom: calc(18px + var(--safe-bottom)); }
+
 /* ---------- Ajustes ---------- */
 
 .settings .card {
@@ -606,6 +613,35 @@ legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
   font-weight: 700;
 }
 .map-btn-icono { display: flex; align-items: center; gap: 6px; padding: 0 12px 0 8px; }
+
+/* Fondo del mapa: Calles · Satélite · Blanco */
+.map-fondos {
+  display: flex;
+  border: 2px solid rgba(0, 0, 0, 0.2);
+  border-radius: 8px;
+  background: #fff;
+  overflow: hidden;
+  background-clip: padding-box;
+}
+.map-fondos button {
+  height: 40px;
+  padding: 0 10px;
+  border: 0;
+  background: #fff;
+  color: #1a73e8;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.map-fondos button + button { border-left: 1px solid rgba(0, 0, 0, 0.15); }
+.map-fondos button[aria-pressed="true"] { background: #1a73e8; color: #fff; }
+/* En el celular, el mapa del formulario comparte la fila con "Mi ubicación": botones más justos */
+@media (max-width: 420px) {
+  .map-fondos button { padding: 0 6px; font-size: 0.74rem; }
+}
+
+/* Fondo blanco: solo las divisiones */
+.leaflet-container.mapa-blanco { background: #fff; }
 
 /* Vista satelital: logo de MapTiler y perímetros en colores claros para que se vean */
 .maptiler-logo { display: block; line-height: 0; }

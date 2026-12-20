@@ -459,6 +459,7 @@ async function renderStorageInfo() {
 /* ---------- Vistas ---------- */
 
 function switchView(view) {
+  if (view !== 'map') pantallaCompleta(false);
   state.view = view;
   for (const tab of document.querySelectorAll('.tab')) {
     tab.setAttribute('aria-selected', String(tab.dataset.view === view));
@@ -547,6 +548,59 @@ function seguimiento() {
   }, () => { /* sin GPS: la lista queda por fecha */ }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
 }
 
+/* ---------- Mapa a pantalla completa ---------- */
+
+// El mapa de "No en casa" puede ocupar toda la pantalla: se esconden las barras de arriba y la de
+// abajo, y queda el botón de guardar. Se sale con el mismo botón o con "atrás" en Android.
+// Siempre se empieza con el mapa normal.
+const ICONO_AMPLIAR = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const ICONO_REDUCIR = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+let botonCompleto = null;
+
+const enPantallaCompleta = () => document.body.classList.contains('mapa-completo');
+
+function ponerBotonCompleto() {
+  if (!botonCompleto) return;
+  const activo = enPantallaCompleta();
+  const texto = activo ? 'Salir de pantalla completa' : 'Pantalla completa';
+  botonCompleto.innerHTML = activo ? ICONO_REDUCIR : ICONO_AMPLIAR;
+  botonCompleto.title = texto;
+  botonCompleto.setAttribute('aria-label', texto);
+  botonCompleto.setAttribute('aria-pressed', String(activo));
+}
+
+function pantallaCompleta(activar) {
+  if (activar === enPantallaCompleta()) return;
+  document.body.classList.toggle('mapa-completo', activar);
+  ponerBotonCompleto();
+  // Una entrada en el historial para que "atrás" salga de la pantalla completa y no de la app.
+  if (activar) history.pushState({ mapaCompleto: true }, '');
+  else if (history.state?.mapaCompleto) history.back();
+  if (mainMap) requestAnimationFrame(() => mainMap.invalidateSize());
+}
+
+window.addEventListener('popstate', () => {
+  if (!history.state?.mapaCompleto) pantallaCompleta(false);
+});
+
+function controlPantallaCompleta() {
+  const Control = L.Control.extend({
+    options: { position: 'topleft' },
+    onAdd() {
+      botonCompleto = L.DomUtil.create('button', 'map-btn');
+      botonCompleto.type = 'button';
+      L.DomEvent.disableClickPropagation(botonCompleto);
+      L.DomEvent.on(botonCompleto, 'click', (e) => {
+        L.DomEvent.preventDefault(e);
+        pantallaCompleta(!enPantallaCompleta());
+      });
+      ponerBotonCompleto();
+      return botonCompleto;
+    },
+  });
+  return new Control();
+}
+
 /* ---------- Mapa principal ---------- */
 
 let mainMap = null;
@@ -562,6 +616,7 @@ function showMap() {
     mainMap = L.map('map', { zoomControl: true }).setView([0, 0], 2);
     markersLayer = L.featureGroup().addTo(mainMap);
     locateControl(locateMe).addTo(mainMap);
+    controlPantallaCompleta().addTo(mainMap);
     fondoMapa(mainMap, toast);
     mainMap.on('popupopen', (e) => {
       const node = e.popup.getElement();
@@ -2046,6 +2101,7 @@ function showWelcomeIfNeeded() {
 }
 
 function onSectionChange(section) {
+  if (section !== 'no-en-casa') pantallaCompleta(false);
   updateThemeColor();
   seguimiento();
   if (section !== 'no-en-casa') return;
