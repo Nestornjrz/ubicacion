@@ -15,7 +15,8 @@ import {
 import { fondoMapa, pinIcon, placeMarker, locateControl, perimetrosLayer, perimetroBounds } from './map.js';
 import { revisarPunto, enOtroTerritorio } from './perimetros.js';
 import { OBJETIVO_LECTURAS, nuevaSerie, agregarLectura, promediar, distanciaM } from './gps.js';
-import { initSecciones, seccionActual } from './territorios.js';
+import { initSecciones, seccionActual, mostrarSeccion } from './territorios.js';
+import { initCasas } from './casas.js';
 import { DISPONIBLES } from './territorios-data.js';
 
 const L = window.L;
@@ -682,6 +683,36 @@ function popupHtml(p) {
         <a class="btn btn-small btn-outline" href="${mapsUrl(p.lat, p.lng)}" target="_blank" rel="noopener">Cómo llegar</a>
       </div>
     </div>`;
+}
+
+// Casa tocada en el mapa de Territorios ("Ver casas").
+function fichaCasaHtml(id) {
+  const p = placeById(id);
+  if (!p) return '';
+  const otro = enOtroTerritorio([p], DISPONIBLES)[0]?.a;
+  return `
+    <div class="terr-casa">
+      <div class="terr-casa-head"><strong>Territorio ${esc(p.territory)}</strong>
+        <button class="icon-btn" type="button" data-cerrar-casa aria-label="Cerrar">✕</button></div>
+      ${otro ? `<p class="terr-casa-otro">En el mapa está en el territorio ${esc(otro)}</p>` : ''}
+      <p>${p.address ? `<strong>${esc(p.address)}</strong>` : 'Sin dirección'}</p>
+      ${p.notes ? `<p>${esc(p.notes)}</p>` : ''}
+      ${visitsLineHtml(p)}
+      <p class="muted small">${esc(p.createdBy || 'Sin nombre')} · ${fmtDateTime(p.createdAt)}</p>
+      <button type="button" class="btn btn-wide" data-ir-casa="${esc(p.id)}">Ir al territorio ${esc(p.territory)}</button>
+    </div>`;
+}
+
+// De "Ver casas" a "No en casa": abre el territorio de la casa, con ella en el mapa.
+function irACasa(id) {
+  const p = placeById(id);
+  if (!p) return;
+  if (p.territory !== state.territory) setTerritory(p.territory);
+  state.filter = 'all';
+  if (state.modo === 'recorrer') state.verTodo = true; // en "Hoy" solo está lo que registró uno mismo
+  mostrarSeccion('no-en-casa');
+  render();
+  focusPlace(id);
 }
 
 function focusPlace(id) {
@@ -2195,6 +2226,12 @@ async function init() {
   localStorage.removeItem('extraTerritories'); // lista de territorios escritos a mano (ya no se usa)
   bindEvents();
   initSecciones(onSectionChange);
+  initCasas({
+    pendientes: () => state.places.filter((p) => activo(p) && pendiente(p)),
+    fichaCasa: fichaCasaHtml,
+    irACasa,
+    avisar: (m) => toast(m),
+  });
   setupOnlineBadge();
   setupInstall();
   setupShareApp();

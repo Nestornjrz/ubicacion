@@ -805,6 +805,49 @@ dialog .toast { bottom: calc(86px + var(--safe-bottom)); }
 .terr-offline p { margin: 0 0 10px; }
 .terr-offline p:last-child { margin-bottom: 0; }
 
+/* "Ver casas" en Territorios: de lejos, cuántos «No en casa» pendientes tiene cada territorio */
+.terr-casas span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 2.5px solid #fff;
+  border-radius: 50%;
+  background: #d98b00;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+/* Datos de la casa tocada, en la tarjeta de abajo */
+.terr-casa p { margin: 4px 0; }
+.terr-casa-head { display: flex; align-items: center; justify-content: space-between; }
+.terr-casa-head .icon-btn { width: 40px; height: 32px; margin-right: -4px; color: var(--muted); }
+.terr-casa-otro { color: var(--danger); font-weight: 700; }
+.terr-casa .btn { margin-top: 6px; }
+
+/* Mapa de "Ver casas", a pantalla completa en el celular */
+#casasDialog { height: 100dvh; border-radius: 0; max-width: 1100px; }
+@media (min-width: 600px) {
+  #casasDialog { height: 92dvh; border-radius: 18px; }
+}
+.casas-resumen { margin: 0; padding: 6px 16px; color: var(--muted); font-size: 0.9rem; }
+.casas-zona { position: relative; flex: 1; min-height: 0; }
+#casasMap { position: absolute; inset: 0; }
+.casas-ficha {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: calc(24px + var(--safe-bottom));
+  z-index: 1000;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+}
+
 /* Visor de la tarjeta, a pantalla completa en el celular */
 #terrDialog { height: 100dvh; border-radius: 0; max-width: 1100px; }
 @media (min-width: 600px) {

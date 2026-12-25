@@ -41,6 +41,16 @@ export function distanciaBorde(lat, lng, anillo) {
   return min;
 }
 
+// Centro del rectángulo que encierra el territorio: [lat, lng], o null si no tiene perímetro.
+// Sirve para centrar el enlace de Google Maps.
+export function centro(t) {
+  const anillo = perimetro(t);
+  if (!anillo) return null;
+  const lats = anillo.map((p) => p[0]);
+  const lngs = anillo.map((p) => p[1]);
+  return [(Math.min(...lats) + Math.max(...lats)) / 2, (Math.min(...lngs) + Math.max(...lngs)) / 2];
+}
+
 // Número del territorio que contiene el punto, o null si no cae en ninguno.
 export function territorioEn(lat, lng) {
   for (const [t, anillo] of Object.entries(PERIMETROS)) {

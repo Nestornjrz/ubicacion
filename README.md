@@ -16,6 +16,7 @@ La barra de abajo tiene dos botones:
 
 - **No en casa:** las ubicaciones guardadas, con su lista, mapa y ajustes.
 - **Territorios:** los 40 territorios y el mapa general. Al tocar un número se abre la tarjeta S-12-S, que se puede ampliar con dos dedos o con doble toque y girar para verla más grande. Abajo está el botón **Ver en Google Maps**. Los territorios cedidos se ven en gris y con la marca **Cedido**.
+  - **Ver casas** abre un mapa con los «No en casa» pendientes de todos los territorios guardados en el celular: de lejos, un número por territorio; de cerca, un punto por casa. Al tocar un punto se ven sus datos, un aviso si en el mapa cae en otro territorio, y el botón para ir a su territorio.
 
 En los mapas de **No en casa** se ve el perímetro del territorio elegido, resaltado, y el de los demás en gris. Al guardar un punto que cae fuera del perímetro, la app avisa (se puede guardar igual). Los perímetros salen del mapa general de Google My Maps y se guardan en [js/perimetros-data.js](js/perimetros-data.js). Si corriges un perímetro en My Maps, actualízalos con `node tools/actualizar-perimetros.mjs`, sube `VERSION` en `sw.js` y publica.
 

@@ -59,6 +59,13 @@ export function pendiente(p) {
   return estadoVisitas(p) === 'pendiente';
 }
 
+// Cuántos "No en casa" pendientes hay en cada territorio: Map territorio → cantidad.
+export function pendientesPorTerritorio(places) {
+  const n = new Map();
+  for (const p of places) if (activo(p) && pendiente(p)) n.set(p.territory, (n.get(p.territory) || 0) + 1);
+  return n;
+}
+
 // Atendida: ya no hay que volver. Se oculta de las listas salvo en el filtro "Atendidos".
 export function atendido(p) {
   return estadoVisitas(p) === ATENDIO;

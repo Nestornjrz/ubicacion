@@ -180,6 +180,11 @@
           <span class="terr-general-text"><strong>Mapa general</strong><span>Todos los territorios</span></span>
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
+        <button id="verCasasBtn" class="terr-general" type="button">
+          <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M4 10.5L12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+          <span class="terr-general-text"><strong>Ver casas</strong><span>«No en casa» de todos los territorios</span></span>
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
         <p id="terrResumen" class="list-summary"></p>
         <div id="terrGrid" class="terr-grid"></div>
         <div id="terrOffline" class="card terr-offline" hidden>
@@ -207,6 +212,19 @@
       Territorios
     </button>
   </nav>
+
+  <!-- Ver casas: las pendientes de todos los territorios -->
+  <dialog id="casasDialog" class="sheet" aria-labelledby="casasTitle">
+    <div class="sheet-head">
+      <h2 id="casasTitle">Ver casas</h2>
+      <button id="casasCloseBtn" class="icon-btn" type="button" aria-label="Cerrar">✕</button>
+    </div>
+    <p id="casasResumen" class="casas-resumen"></p>
+    <div class="casas-zona">
+      <div id="casasMap" aria-label="Mapa de las casas pendientes"></div>
+      <div id="casasFicha" class="casas-ficha" aria-live="polite" hidden></div>
+    </div>
+  </dialog>
 
   <!-- Tarjeta del territorio -->
   <dialog id="terrDialog" class="sheet terr-dialog" aria-labelledby="terrTitle">

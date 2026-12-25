@@ -6,6 +6,7 @@ import {
   posiblesDuplicados, claveParDuplicado, estadoVisitas, atendido, activo, etiquetasBloqueadas,
   limpiarVisitas, visitasReales, cerrarRonda, ultimaRonda, visitasDelDia, pendiente, rondaCerrada,
   lugaresCerca, resultadoDeEtiquetas, anotarEnCasa, actividadDelDia, repetidasAlImportar,
+  pendientesPorTerritorio,
 } from '../js/visitas.js';
 
 const casa = (extra = {}) => ({
@@ -288,4 +289,17 @@ test('actividad del día: lo que registré y las visitas que anoté hoy', () => 
   const baja = { ...mia, id: 'b1', eliminado: true };
   const items = actividadDelDia([mia, deOtro, vieja, ayer, baja], ' Ana ', hoy);
   assert.deepEqual(items.map((x) => [x.place.id, x.registrada, x.visitas.length]), [['v1', false, 1], ['m1', true, 0]]);
+});
+
+test('pendientes por territorio: no cuentan las atendidas, las bajas ni las que no tienen historial', () => {
+  const a = normalizarLugar(casa({ id: 'a' }));
+  const lista = [
+    a,
+    normalizarLugar(casa({ id: 'b' })),
+    normalizarLugar(casa({ id: 'c', territory: '13' })),
+    agregarVisita(normalizarLugar(casa({ id: 'd' })), { id: 'v', at: '2026-12-20T10:00:00.000Z', by: 'Ana', result: 'atendio', notes: '' }),
+    { ...a, id: 'e', eliminado: true },
+    casa({ id: 'f', territory: '14', tags: ['quiere-estudio'] }),
+  ];
+  assert.deepEqual([...pendientesPorTerritorio(lista)], [['12', 2], ['13', 1]]);
 });
