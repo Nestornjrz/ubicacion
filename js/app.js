@@ -1720,7 +1720,7 @@ function appInviteText() {
     '',
     'Para instalarla:',
     '• Android: ábrela en Chrome y toca "Instalar" (o menú ⋮ → "Agregar a la pantalla principal").',
-    '• iPhone: ábrela en Safari, toca Compartir → "Agregar a inicio".',
+    '• iPhone: ábrela en Safari, toca Compartir (si no lo ves, está dentro de los tres puntos •••) → "Agregar a inicio".',
   ].join('\n');
 }
 

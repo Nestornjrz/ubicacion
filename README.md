@@ -88,7 +88,7 @@ El archivo está en la versión 3 (con los cierres de ronda). Todos deben tener 
 ## Instalar en el celular
 
 - **Android (Chrome):** abre el enlace y toca **Instalar**. Si no aparece, usa el menú ⋮ → *Agregar a la pantalla principal*.
-- **iPhone (Safari):** abre el enlace, toca **Compartir** y luego **Agregar a inicio**.
+- **iPhone (Safari):** abre el enlace, toca **Compartir** (si no lo ves, está dentro de los tres puntos •••) y luego **Agregar a inicio**.
 
 ## Recibir un archivo por WhatsApp
 
