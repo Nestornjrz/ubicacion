@@ -293,6 +293,15 @@ export function posiblesDuplicados(places, ignorados = new Set(), radio = MISMA_
   return pares.sort((x, y) => x.dist - y.dist);
 }
 
+// Al importar: casas que llegaron (`nuevas`: sus ids) y que pueden ser una que ya estaba, marcada por
+// otra persona. Las que marcó la misma persona no cuentan: son las vecinas de su recorrido.
+export function repetidasAlImportar(places, nuevas, ignorados = new Set()) {
+  const quien = (p) => String(p.createdBy || '').trim().toLowerCase();
+  const territorios = new Set(places.filter((p) => nuevas.has(p.id)).map((p) => p.territory));
+  return posiblesDuplicados(places.filter((p) => territorios.has(p.territory)), ignorados)
+    .filter(({ a, b }) => nuevas.has(a.id) !== nuevas.has(b.id) && (!quien(a) || quien(a) !== quien(b)));
+}
+
 // Valida una visita que llega en un archivo. Devuelve null si no sirve.
 export function limpiarVisita(v) {
   if (!v || typeof v !== 'object' || !v.id || !RESULTADOS.includes(v.result)) return null;

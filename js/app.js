@@ -10,7 +10,7 @@ import {
   NO_EN_CASA, ATENDIO, QUIERE_ESTUDIO, MISMA_CASA_M, activo, atendido, estadoVisitas, ultimaVisita,
   normalizarLugar, agregarVisita, etiquetasBloqueadas, visitasReales, posiblesDuplicados,
   unirLugares, claveParDuplicado, pendiente, rondaCerrada, visitasDelDia, cerrarRonda, ultimaRonda,
-  lugaresCerca, anotarEnCasa, actividadDelDia, resultadoDeEtiquetas,
+  lugaresCerca, anotarEnCasa, actividadDelDia, resultadoDeEtiquetas, repetidasAlImportar,
 } from './visitas.js';
 import { fondoMapa, pinIcon, placeMarker, locateControl, perimetrosLayer, perimetroBounds } from './map.js';
 import { revisarPunto } from './perimetros.js';
@@ -1390,9 +1390,31 @@ function renderDupButton() {
   $('#dupBtn').textContent = n ? `Revisar (${n})` : 'Revisar';
 }
 
+// Claves de los pares por los que se pregunta al importar; null cuando se abre desde Ajustes.
+let dupImport = null;
+
+function paresParaRevisar() {
+  if (!dupImport) return duplicadosDelTerritorio();
+  return posiblesDuplicados(state.places, paresIgnorados())
+    .filter(({ a, b }) => dupImport.has(claveParDuplicado(a.id, b.id)));
+}
+
 function openDupDialog() {
+  dupImport = null;
+  $('#dupIntro').hidden = true;
   renderDupList();
   $('#dupDialog').showModal();
+}
+
+// Al importar: pregunta si las casas que coinciden con otras que ya estaban se combinan.
+function preguntarCombinar(pares, resumen) {
+  dupImport = new Set([...(dupImport || []), ...pares.map(({ a, b }) => claveParDuplicado(a.id, b.id))]);
+  $('#dupIntro').textContent = `${resumen} Estas casas están muy cerca de otras que ya tenías. ¿Las combinamos? `
+    + 'Si cierras sin elegir, quedan las dos y las puedes revisar en Ajustes → Casas repetidas.';
+  $('#dupIntro').hidden = false;
+  renderDupList();
+  // Pueden llegar varios archivos seguidos: la ventana ya está abierta.
+  if (!$('#dupDialog').open) $('#dupDialog').showModal();
 }
 
 function dupCasaHtml(p) {
@@ -1404,18 +1426,19 @@ function dupCasaHtml(p) {
 }
 
 function renderDupList() {
-  const pares = duplicadosDelTerritorio();
-  $('#dupTitle').textContent = `Casas repetidas · Territorio ${state.territory}`;
+  const pares = paresParaRevisar();
+  $('#dupTitle').textContent = dupImport ? '¿Es la misma casa?' : `Casas repetidas · Territorio ${state.territory}`;
   $('#dupList').innerHTML = pares.map(({ a, b, dist }) => `
     <li class="dup-par">
-      <p class="dup-dist">A ${Math.max(1, Math.round(dist))} m una de otra</p>
+      <p class="dup-dist">${dupImport ? `Territorio ${esc(a.territory)} · ` : ''}A ${Math.max(1, Math.round(dist))} m una de otra</p>
       ${dupCasaHtml(a)}${dupCasaHtml(b)}
       <div class="row">
-        <button type="button" class="btn btn-small" data-unir="${esc(a.id)}|${esc(b.id)}">Unir: es la misma</button>
+        <button type="button" class="btn btn-small" data-unir="${esc(a.id)}|${esc(b.id)}">${dupImport ? 'Combinar: es la misma' : 'Unir: es la misma'}</button>
         <button type="button" class="btn btn-small btn-outline" data-distintas="${esc(a.id)}|${esc(b.id)}">Son distintas</button>
       </div>
     </li>`).join('') || '<li class="muted">No hay casas repetidas en este territorio.</li>';
   renderDupButton();
+  if (dupImport && !pares.length && $('#dupDialog').open) $('#dupDialog').close(); // ya se respondió todo
 }
 
 // Se queda la casa marcada primero; la otra se une a ella con todas sus visitas.
@@ -1794,12 +1817,19 @@ async function importFile(file) {
     await db.putMany('places', placesToPut);
     setTags([...state.tags, ...tagsToPut]);
     const byId = new Map(state.places.map((p) => [p.id, p]));
+    const nuevas = new Set(placesToPut.filter((p) => !byId.has(p.id) && activo(p)).map((p) => p.id));
     for (const p of placesToPut) byId.set(p.id, p);
     state.places = [...byId.values()];
 
     const territories = [...new Set(incoming.places.map((p) => p.territory))].sort(compareTerritories);
+    const anterior = state.territory;
     if (territories.length === 1 && territories[0] !== state.territory) setTerritory(territories[0]);
-    else render();
+    // Se muestra todo junto: lo que ya estaba y lo que llegó ("Hoy" solo tiene lo que registró uno mismo).
+    if (state.modo === 'recorrer' && (stats.added || stats.updated)) state.verTodo = true;
+    state.filter = 'all';
+    mapNeedsFit = true;
+    updateBars();
+    render();
 
     const parts = [];
     if (stats.added) parts.push(plural(stats.added, 'nueva', 'nuevas'));
@@ -1814,8 +1844,16 @@ async function importFile(file) {
     const sugerencia = state.modo === 'recorrer' && pendientes && (stats.added || stats.updated)
       ? ` Hay ${plural(pendientes, '«No en casa» pendiente', '«No en casa» pendientes')}: toca «Visitar No en casa» para verlos.`
       : '';
-    toast(`Importado${from}: ${parts.join(', ') || 'sin ubicaciones'}. Territorio(s): ${territories.join(', ') || '—'}.${sugerencia}`,
-      sugerencia ? 8000 : 5000);
+    // Al pasar a otro territorio parece que las casas de antes se borraron: se avisa que siguen.
+    const quedan = anterior && anterior !== state.territory
+      ? state.places.filter((p) => p.territory === anterior && activo(p)).length : 0;
+    const siguen = quedan
+      ? ` Ahora ves el territorio ${state.territory}; en el ${anterior} ${quedan === 1 ? 'sigue guardado 1 lugar' : `siguen guardados ${quedan} lugares`}.`
+      : '';
+    const resumen = `Importado${from}: ${parts.join(', ') || 'sin ubicaciones'}. Territorio(s): ${territories.join(', ') || '—'}.${siguen}`;
+    const repetidas = repetidasAlImportar(state.places, nuevas, paresIgnorados());
+    if (repetidas.length) preguntarCombinar(repetidas, resumen);
+    else toast(resumen + sugerencia, sugerencia || siguen ? 8000 : 5000);
     askPersist();
   } catch (e) {
     toast(e.message, 5000);
@@ -1984,6 +2022,7 @@ function bindEvents() {
 
   // Casas repetidas
   $('#dupBtn').addEventListener('click', openDupDialog);
+  $('#dupDialog').addEventListener('close', () => { dupImport = null; });
   $('#dupList').addEventListener('click', (e) => {
     const unir = e.target.closest('[data-unir]');
     const distintas = e.target.closest('[data-distintas]');

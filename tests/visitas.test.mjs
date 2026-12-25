@@ -5,7 +5,7 @@ import {
   normalizarLugar, agregarVisita, combinarLugar, resolverUniones, unirLugares, cercanos, ultimaVisita,
   posiblesDuplicados, claveParDuplicado, estadoVisitas, atendido, activo, etiquetasBloqueadas,
   limpiarVisitas, visitasReales, cerrarRonda, ultimaRonda, visitasDelDia, pendiente, rondaCerrada,
-  lugaresCerca, resultadoDeEtiquetas, anotarEnCasa, actividadDelDia,
+  lugaresCerca, resultadoDeEtiquetas, anotarEnCasa, actividadDelDia, repetidasAlImportar,
 } from '../js/visitas.js';
 
 const casa = (extra = {}) => ({
@@ -154,6 +154,19 @@ test('casas cercanas y posibles repetidas', () => {
   const ignorados = new Set([claveParDuplicado('c2', 'c1')]);
   assert.deepEqual(posiblesDuplicados(todos, ignorados), []);
   assert.deepEqual(posiblesDuplicados([a, { ...b, eliminado: true }]), [], 'las bajas no cuentan');
+});
+
+test('al importar se pregunta solo por las casas que coinciden con otra que ya estaba', () => {
+  const ya = normalizarLugar(casa({ id: 'ya', createdBy: 'Ana' }));
+  const llega = normalizarLugar(casa({ id: 'llega', createdBy: 'Luis', lat: -25.30008 })); // ~9 m
+  const vecina = normalizarLugar(casa({ id: 'vecina', createdBy: 'Luis', lat: -25.30016 })); // ~18 m de "ya"
+  const ids = (l) => l.map((x) => [x.a.id, x.b.id].sort().join('|')).sort();
+  assert.deepEqual(ids(repetidasAlImportar([ya, llega], new Set(['llega']))), ['llega|ya']);
+  assert.deepEqual(ids(repetidasAlImportar([ya, llega, vecina], new Set(['llega', 'vecina']))), ['llega|ya', 'vecina|ya'],
+    'las dos que llegaron juntas no se comparan entre sí');
+  assert.deepEqual(repetidasAlImportar([ya, llega], new Set()), [], 'si no llegó nada nuevo, no pregunta');
+  assert.deepEqual(repetidasAlImportar([ya, { ...llega, createdBy: ' ana ' }], new Set(['llega'])), [], 'vecinas de la misma persona');
+  assert.deepEqual(repetidasAlImportar([ya, llega], new Set(['llega']), new Set([claveParDuplicado('ya', 'llega')])), []);
 });
 
 test('las visitas de un archivo se validan', () => {
