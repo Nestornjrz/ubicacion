@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PERIMETROS, LIMITE, TOLERANCIA, perimetro, dentro, distanciaBorde, territorioEn, revisarPunto,
+  enOtroTerritorio,
 } from '../js/perimetros.js';
 import { DISPONIBLES } from '../js/territorios-data.js';
 import { anillo, leerKml } from '../tools/actualizar-perimetros.mjs';
@@ -74,4 +75,21 @@ test('lectura del KML del mapa general', () => {
   assert.deepEqual(Object.keys(r.perimetros), ['3']);
   assert.equal(r.limite.length, 4);
   assert.throws(() => leerKml(kml + poly('Territorio 3', '1,1,0 2,1,0 2,2,0')), /dos veces/);
+});
+
+test('lugares marcados en un territorio que caen dentro de otro', () => {
+  const punto = (t) => { const [lat, lng] = puntoInterior(PERIMETROS[t]); return { lat, lng }; };
+  // Dos territorios disponibles y separados: el punto de uno queda lejos del otro.
+  const con = DISPONIBLES.filter((t) => PERIMETROS[t] && puntoInterior(PERIMETROS[t]) && territorioEn(...Object.values(punto(t))) === t);
+  const bien = con[0];
+  const otro = con.find((t) => !revisarPunto(bien, ...Object.values(punto(t))).ok);
+  const lugares = [
+    { id: 'ok', territory: bien, ...punto(bien) },
+    { id: 'mal1', territory: bien, ...punto(otro) },
+    { id: 'mal2', territory: bien, ...punto(otro) },
+    { id: 'lejos', territory: bien, lat: 0, lng: 0 },
+  ];
+  const r = enOtroTerritorio(lugares, DISPONIBLES);
+  assert.deepEqual(r.map((g) => [g.de, g.a, g.lugares.map((p) => p.id)]), [[bien, otro, ['mal1', 'mal2']]]);
+  assert.deepEqual(enOtroTerritorio(lugares, DISPONIBLES.filter((t) => t !== otro)), [], 'no se pasa a uno que no está disponible');
 });

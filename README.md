@@ -67,7 +67,7 @@ El cierre se guarda como una visita más de cada casa, así que viaja en el arch
 ### Circuito con el encargado de territorios
 
 1. Los publicadores registran los «No en casa» (modo **Recorrer territorio**) y envían el **archivo** del territorio al encargado.
-2. El encargado importa los archivos: se combinan por id. Cada lugar lleva su número de territorio, así que los territorios no se mezclan. Importar dos veces el mismo archivo no duplica nada. Al terminar se ve todo junto: lo que ya estaba y lo que llegó. Si una casa del archivo está a menos de 20 m de otra que ya estaba, marcada por otra persona, la app pregunta **¿Es la misma casa?**: se pueden **combinar** (queda una, con las visitas de las dos) o marcar como **distintas**.
+2. El encargado importa los archivos: se combinan por id. Cada lugar lleva su número de territorio, así que los territorios no se mezclan. Importar dos veces el mismo archivo no duplica nada. Al terminar se ve todo junto: lo que ya estaba y lo que llegó. Si hay casas que en el mapa caen dentro de otro territorio (quien las marcó tenía elegido otro número), la app pregunta si las pasa a ese territorio. Si una casa del archivo está a menos de 20 m de otra que ya estaba, marcada por otra persona, la app pregunta **¿Es la misma casa?**: se pueden **combinar** (queda una, con las visitas de las dos) o marcar como **distintas**.
 3. El encargado revisa **Casas repetidas** y envía el archivo del territorio a quienes van a hacer las visitas.
 4. Ellos registran las visitas (modo **Visitar**) y devuelven el archivo al encargado, que lo vuelve a importar: se suman las visitas nuevas.
 5. Cuando el territorio se termina, el encargado **cierra la ronda** y envía el archivo para que el cierre llegue a todos.

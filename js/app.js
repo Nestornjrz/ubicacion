@@ -13,7 +13,7 @@ import {
   lugaresCerca, anotarEnCasa, actividadDelDia, resultadoDeEtiquetas, repetidasAlImportar,
 } from './visitas.js';
 import { fondoMapa, pinIcon, placeMarker, locateControl, perimetrosLayer, perimetroBounds } from './map.js';
-import { revisarPunto } from './perimetros.js';
+import { revisarPunto, enOtroTerritorio } from './perimetros.js';
 import { OBJETIVO_LECTURAS, nuevaSerie, agregarLectura, promediar, distanciaM } from './gps.js';
 import { initSecciones, seccionActual } from './territorios.js';
 import { DISPONIBLES } from './territorios-data.js';
@@ -1804,6 +1804,25 @@ function backup() {
   shareFile(nombreArchivo('respaldo-ubicaciones', { sharedBy: state.name }), JSON.stringify(data), 'Respaldo de ubicaciones');
 }
 
+// Al importar: si hay casas que en el mapa caen en otro territorio, pregunta si se pasan a ese.
+// Devuelve las casas que se pasaron, ya guardadas.
+async function preguntarTerritorio(ids) {
+  const movidas = [];
+  const lugares = state.places.filter((p) => ids.has(p.id) && activo(p));
+  for (const { de, a, lugares: casas } of enOtroTerritorio(lugares, DISPONIBLES)) {
+    const n = casas.length;
+    const una = n === 1;
+    const detalle = casas.slice(0, 5).map((p) => `• ${p.address || p.notes || 'Sin dirección'}${p.createdBy ? ` (${p.createdBy})` : ''}`);
+    if (n > 5) detalle.push(`• y ${n - 5} más`);
+    if (!confirm(`${plural(n, 'casa marcada', 'casas marcadas')} en el territorio ${de} ${una ? 'está' : 'están'} en el territorio ${a}:\n\n`
+      + `${detalle.join('\n')}\n\n¿${una ? 'La' : 'Las'} pasamos al territorio ${a}?`)) continue;
+    const updatedAt = new Date().toISOString();
+    movidas.push(...casas.map((p) => ({ ...p, territory: a, updatedAt })));
+  }
+  if (movidas.length) await putPlaces(movidas);
+  return movidas;
+}
+
 async function importFile(file) {
   if (!file) return;
   try {
@@ -1821,11 +1840,15 @@ async function importFile(file) {
     for (const p of placesToPut) byId.set(p.id, p);
     state.places = [...byId.values()];
 
-    const territories = [...new Set(incoming.places.map((p) => p.territory))].sort(compareTerritories);
+    const ids = new Set(incoming.places.map((p) => p.id));
+    const movidas = await preguntarTerritorio(ids);
+    for (const p of movidas) nuevas.add(p.id); // en su nuevo territorio también pueden estar repetidas
+
+    const territories = [...new Set(state.places.filter((p) => ids.has(p.id)).map((p) => p.territory))].sort(compareTerritories);
     const anterior = state.territory;
     if (territories.length === 1 && territories[0] !== state.territory) setTerritory(territories[0]);
     // Se muestra todo junto: lo que ya estaba y lo que llegó ("Hoy" solo tiene lo que registró uno mismo).
-    if (state.modo === 'recorrer' && (stats.added || stats.updated)) state.verTodo = true;
+    if (state.modo === 'recorrer' && ids.size) state.verTodo = true;
     state.filter = 'all';
     mapNeedsFit = true;
     updateBars();
@@ -1838,6 +1861,10 @@ async function importFile(file) {
     if (stats.removed) parts.push(plural(stats.removed, 'eliminada', 'eliminadas'));
     if (stats.unchanged) parts.push(`${stats.unchanged} ya estaban`);
     if (incoming.invalid) parts.push(`${incoming.invalid} con errores`);
+    for (const t of new Set(movidas.map((p) => p.territory))) {
+      const n = movidas.filter((p) => p.territory === t).length;
+      parts.push(`${n} ${n === 1 ? 'pasó' : 'pasaron'} al territorio ${t}`);
+    }
     const from = incoming.exportedBy ? ` de ${incoming.exportedBy}` : '';
     // Si llegaron casas para visitar, se recuerda el modo "Visitar".
     const pendientes = territoryPlaces().filter(pendiente).length;

@@ -49,6 +49,21 @@ export function territorioEn(lat, lng) {
   return null;
 }
 
+// Lugares marcados en un territorio que en el mapa caen dentro de otro (por ejemplo, porque quien los
+// marcó tenía elegido otro número). Devuelve [{ de, a, lugares }], uno por cada par de territorios.
+// `disponibles`: los territorios a los que se puede pasar un lugar.
+export function enOtroTerritorio(lugares, disponibles) {
+  const grupos = new Map();
+  for (const p of lugares) {
+    const { ok, otro } = revisarPunto(p.territory, p.lat, p.lng);
+    if (ok || !otro || !disponibles.includes(otro)) continue;
+    const clave = `${p.territory}|${otro}`;
+    if (!grupos.has(clave)) grupos.set(clave, { de: p.territory, a: otro, lugares: [] });
+    grupos.get(clave).lugares.push(p);
+  }
+  return [...grupos.values()];
+}
+
 // Revisa si un punto que se va a guardar en el territorio t cae dentro de su perímetro.
 // Devuelve { ok: true } si está adentro, cerca del borde o si el territorio no tiene perímetro;
 // si no, { ok: false, otro } con el territorio donde parece estar (o null).
