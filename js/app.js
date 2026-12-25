@@ -1832,7 +1832,7 @@ function setupInstall() {
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
   if (isIos) {
     $('#installCard').hidden = false;
-    $('#installText').innerHTML = 'En iPhone: abre esta página en <strong>Safari</strong>, toca el botón <strong>Compartir</strong> y luego <strong>“Agregar a inicio”</strong>.';
+    $('#installText').innerHTML = 'En iPhone: abre esta página en <strong>Safari</strong>, toca <strong>Compartir</strong> (si no lo ves, está dentro de los tres puntos <strong>•••</strong>) y luego <strong>“Agregar a inicio”</strong>.';
   }
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
