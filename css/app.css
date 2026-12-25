@@ -428,7 +428,8 @@ dialog.sheet {
   color: var(--text);
 }
 dialog.sheet[open] { display: flex; flex-direction: column; }
-dialog.sheet > form { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+/* "1 1 auto" y no "1": con "flex: 1" el Safari de iOS 26 calcula el alto del diálogo en 0 y no se ve. */
+dialog.sheet > form { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
 dialog::backdrop { background: rgba(10, 20, 30, 0.5); }
 
 #placeDialog { height: 100dvh; border-radius: 0; }
@@ -445,7 +446,7 @@ dialog::backdrop { background: rgba(10, 20, 30, 0.5); }
   border-bottom: 1px solid var(--line);
 }
 .sheet-head h2 { font-size: 1.1rem; margin: 0; }
-.sheet-body { padding: 14px 16px; overflow-y: auto; flex: 1; min-height: 0; }
+.sheet-body { padding: 14px 16px; overflow-y: auto; flex: 1 1 auto; min-height: 0; }
 .sheet-foot {
   display: flex;
   gap: 8px;
